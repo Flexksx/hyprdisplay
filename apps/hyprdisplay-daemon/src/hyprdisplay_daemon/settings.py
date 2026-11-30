@@ -9,11 +9,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="HYPRDISPLAY_")
 
     event_socket: Path | None = None
+    ipc_socket: Path = Field(
+        default_factory=lambda: Path(os.environ["XDG_RUNTIME_DIR"]) / "hyprdisplay.sock"
+    )
     hyprctl: str = "hyprctl"
     layout_path: Path = Field(
-        default_factory=lambda: Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-        / "hyprdisplay"
-        / "layouts.json"
+        default_factory=lambda: (
+            Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+            / "hyprdisplay"
+            / "layouts.json"
+        )
     )
 
     def event_socket_path(self) -> Path:

@@ -10,7 +10,10 @@ their current positions when no layout is saved. It exits if the event socket cl
 
 Set `HYPRDISPLAY_EVENT_SOCKET` to override the Hyprland event socket and
 `HYPRDISPLAY_HYPRCTL` to override the `hyprctl` executable. Set `HYPRDISPLAY_LAYOUT_PATH`
-to choose the layout file. It defaults to `$XDG_CONFIG_HOME/hyprdisplay/layouts.json`,
+to choose the layout file. Named layouts are stored in `named-layouts.json` beside it.
+Set `HYPRDISPLAY_IPC_SOCKET` to override the GUI socket, which defaults to
+`$XDG_RUNTIME_DIR/hyprdisplay.sock`. The daemon and GUI must use the same socket path.
+The layout file It defaults to `$XDG_CONFIG_HOME/hyprdisplay/layouts.json`,
 or `~/.config/hyprdisplay/layouts.json` when `XDG_CONFIG_HOME` is unset. See
 [mock-hyprland](../mock-hyprland/README.md) to run the daemon without Hyprland.
 

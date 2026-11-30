@@ -135,6 +135,7 @@ def mock_system(tmp_path: Path) -> Iterator[DisplaySystem]:
         environment = os.environ | {
             "MOCK_HYPRLAND_DIR": str(sockets),
             "HYPRDISPLAY_EVENT_SOCKET": str(sockets / "events.sock"),
+            "HYPRDISPLAY_IPC_SOCKET": str(sockets / "hyprdisplay.sock"),
             "HYPRDISPLAY_HYPRCTL": str(MOCK_HYPRCTL),
             "XDG_CONFIG_HOME": str(config),
         }

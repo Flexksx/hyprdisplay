@@ -3,7 +3,7 @@ import socket
 import subprocess
 
 import pytest
-from conftest import PREFERRED_WIDTH, DisplaySystem, monitor
+from conftest import MOCK_HYPRCTL, PREFERRED_WIDTH, DisplaySystem, monitor
 
 
 def test_mock_system_runs_without_daemon(mock_system: DisplaySystem) -> None:
@@ -93,3 +93,46 @@ def test_disconnect_restores_layout_for_remaining_monitors(display_system: Displ
     display_system.wait_for(
         lambda: display_system.monitors()[0].width == PREFERRED_WIDTH, "reconnected layout"
     )
+
+
+def test_startup_detects_monitors_and_restores_saved_layout(mock_system: DisplaySystem) -> None:
+    system = mock_system
+    system.connect(monitor("DP-1", "1"))
+    try:
+        system.start_daemon()
+        system.wait_for(
+            lambda: "Detected monitors: DP-1" in system.log(system.daemon_log), "startup discovery"
+        )
+        system.reposition("DP-1", 300, 120)
+        system.stop_daemon()
+        system.command(MOCK_HYPRCTL, "keyword", "monitor", "DP-1,1920x1080@60,0x0,1,transform,0")
+        system.start_daemon()
+        system.wait_for(
+            lambda: (system.monitors()[0].x, system.monitors()[0].y) == (300, 120),
+            "startup layout restoration",
+        )
+        assert "Restored saved layout" in system.log(system.daemon_log)
+    finally:
+        system.stop_daemon()
+
+
+def test_startup_saves_current_layout_for_connected_monitors(mock_system: DisplaySystem) -> None:
+    system = mock_system
+    system.connect(monitor("DP-1", "1").model_copy(update={"x": 300, "y": 120}))
+    system.connect(monitor("DP-2", "2").model_copy(update={"x": -1920, "y": 0}))
+    try:
+        system.start_daemon()
+        path = system.config / "hyprdisplay" / "layouts.json"
+        system.wait_for(path.exists, "current layout to be saved")
+        saved = json.loads(path.read_text())[0]["displays"]
+        assert [item["settings"]["position"] for item in saved] == [
+            {"x": 300, "y": 120},
+            {"x": -1920, "y": 0},
+        ]
+        assert [(item.x, item.y) for item in system.monitors()] == [(300, 120), (-1920, 0)]
+        system.stop_daemon()
+        system.command(MOCK_HYPRCTL, "keyword", "monitor", "DP-1,1920x1080@60,0x0,1,transform,0")
+        system.start_daemon()
+        system.wait_for(lambda: system.monitors()[0].x == 300, "saved layout to be restored")
+    finally:
+        system.stop_daemon()

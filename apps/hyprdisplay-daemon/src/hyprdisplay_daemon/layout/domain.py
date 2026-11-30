@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil
 
 from hyprdisplay_daemon.display.domain import (
@@ -46,7 +46,9 @@ class Layout:
             raise ValueError("Display is not in the layout")
         return Layout(
             tuple(
-                item.apply_settings(display.settings) if item.identity == display.identity else item
+                replace(item, settings=display.settings, enabled=display.enabled)
+                if item.identity == display.identity
+                else item
                 for item in self.displays
             )
         )

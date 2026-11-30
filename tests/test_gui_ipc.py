@@ -41,8 +41,19 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
     assert request(system, "save", name="Desk", displays=first) == {"result": None}
     assert request(system, "save", name="Work", displays=second) == {"result": None}
     assert request(system, "state")["result"]["layouts"] == ["Desk", "Work"]
+    assert request(system, "delete", name="Work") == {"result": ["Desk"]}
+    assert "error" in request(system, "delete", name="Work")
+    assert request(system, "save", name="Work", displays=second) == {"result": None}
     assert request(system, "load", name="Desk")["result"] == [
-        {"connector": "DP-1", "x": 120, "y": -50, "mode": 0}
+        {
+            "connector": "DP-1",
+            "x": 120,
+            "y": -50,
+            "mode": first[0]["mode"],
+            "enabled": True,
+            "scale": {"value": 1.0},
+            "rotation": 0,
+        }
     ]
     assert request(system, "apply", displays=first) == {"result": None}
     actual = system.monitors()[0]
@@ -53,9 +64,98 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
         displays=[first[0] | {"identity": {"make": "other", "model": "", "serial": ""}}],
     )
     assert "error" in request(system, "apply", displays=[])
+    assert request(system, "delete", name="Desk") == {"result": ["Work"]}
     system.stop_daemon()
     system.start_daemon()
     system.wait_for((system.sockets / "hyprdisplay.sock").exists, "IPC restart")
+    assert request(system, "state")["result"]["layouts"] == ["Work"]
     assert request(system, "load", name="Work")["result"] == [
-        {"connector": "DP-1", "x": 500, "y": 0, "mode": 1}
+        {
+            "connector": "DP-1",
+            "x": 500,
+            "y": 0,
+            "mode": second[0]["mode"],
+            "enabled": True,
+            "scale": {"value": 1.0},
+            "rotation": 0,
+        }
     ]
+
+
+def test_current_refresh_rate_matches_rounded_mode(mock_system: DisplaySystem) -> None:
+    system = mock_system
+    display = monitor("DP-1", "one").model_copy(
+        update={"refresh_rate": 143.912, "available_modes": ["1920x1080@143.91Hz"]}
+    )
+    system.connect(display)
+    try:
+        system.start_daemon()
+        system.wait_for((system.sockets / "hyprdisplay.sock").exists, "IPC server")
+        state = request(system, "state")["result"]["displays"][0]
+        assert state["settings"]["mode"] in state["available_modes"]
+        assert state["settings"]["mode"]["refresh_rate"]["hertz"] == 143.91
+    finally:
+        system.stop_daemon()
+
+
+def test_apply_disable_and_reload_layout(display_system: DisplaySystem) -> None:
+    system = display_system
+    system.connect(monitor("DP-1", "one"))
+    system.wait_for(lambda: system.monitors()[0].width == 2560, "first monitor")
+    system.connect(monitor("DP-2", "two"))
+    system.wait_for(
+        lambda: len(system.monitors()) == 2 and system.monitors()[1].x == 2560, "second monitor"
+    )
+    displays = request(system, "state")["result"]["displays"]
+    changes = [
+        {
+            "connector": d["connector"],
+            "identity": d["identity"],
+            "mode": d["settings"]["mode"],
+            "x": d["settings"]["position"]["x"],
+            "y": d["settings"]["position"]["y"],
+            "enabled": d["connector"] == "DP-1",
+        }
+        for d in displays
+    ]
+    assert request(system, "save", name="One screen", displays=changes) == {"result": None}
+    assert request(system, "apply", displays=changes) == {"result": None}
+    assert [item.disabled for item in system.monitors()] == [False, True]
+    assert len(request(system, "state")["result"]["displays"]) == 2
+    changes[1]["enabled"] = True
+    assert request(system, "apply", displays=changes) == {"result": None}
+    assert not system.monitors()[1].disabled
+    loaded = request(system, "load", name="One screen")["result"]
+    assert [item["enabled"] for item in loaded] == [True, False]
+    identities = {item["connector"]: item["identity"] for item in displays}
+    restored = [item | {"identity": identities[item["connector"]]} for item in loaded]
+    assert request(system, "apply", displays=restored) == {"result": None}
+    assert system.monitors()[1].disabled
+    for item in changes:
+        item["enabled"] = False
+    assert "error" in request(system, "apply", displays=changes)
+    assert not system.monitors()[0].disabled
+
+
+def test_apply_and_restore_scale_and_rotation(display_system: DisplaySystem) -> None:
+    system = display_system
+    system.connect(monitor("DP-1", "one"))
+    system.wait_for(lambda: system.monitors()[0].width == 2560, "monitor layout")
+    display = request(system, "state")["result"]["displays"][0]
+    change = {
+        "connector": display["connector"],
+        "identity": display["identity"],
+        "mode": display["available_modes"][0],
+        "x": 0,
+        "y": 0,
+        "enabled": True,
+        "scale": {"value": 1.5},
+        "rotation": 90,
+    }
+    assert request(system, "save", name="Portrait", displays=[change]) == {"result": None}
+    assert request(system, "apply", displays=[change]) == {"result": None}
+    actual = system.monitors()[0]
+    assert (actual.scale, actual.transform) == (1.5, 3)
+    saved = request(system, "load", name="Portrait")["result"][0]
+    assert saved["scale"] == {"value": 1.5}
+    assert saved["rotation"] == 90

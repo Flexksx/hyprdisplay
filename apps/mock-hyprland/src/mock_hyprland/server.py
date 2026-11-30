@@ -73,6 +73,10 @@ class Mock:
                 return "ok"
 
     def apply_keyword(self, value: str) -> None:
+        if value.endswith(",disable"):
+            name = value.removesuffix(",disable")
+            self.monitors[name] = self.monitors[name].model_copy(update={"disabled": True})
+            return
         match = KEYWORD_PATTERN.fullmatch(value)
         if match is None:
             raise ValueError(f"Invalid monitor keyword: {value}")
@@ -80,7 +84,7 @@ class Mock:
             match.groupdict() | {"transform": int(match["transform"])}
         )
         monitor = self.monitors[settings.name]
-        updated = monitor.model_dump() | settings.model_dump(exclude={"name"})
+        updated = monitor.model_dump() | settings.model_dump(exclude={"name"}) | {"disabled": False}
         self.monitors[settings.name] = Monitor.model_validate(updated)
 
     def emit(self, event: str) -> None:

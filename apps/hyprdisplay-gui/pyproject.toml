@@ -2,13 +2,13 @@
 name = "hyprdisplay-gui"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = ["pygobject>=3.50", "pycairo>=1.27"]
+dependencies = ["pygobject>=3.50", "pycairo>=1.27", "pydantic-settings>=2.12"]
 
 [project.scripts]
 hyprdisplay-gui = "hyprdisplay_gui.main:main"
 
 [dependency-groups]
-dev = ["pytest>=9.1", "ruff>=0.16", "ty>=0.0.77"]
+dev = ["import-linter>=2.17", "pytest>=9.1", "ruff>=0.16", "ty>=0.0.77"]
 
 [build-system]
 requires = ["hatchling"]
@@ -19,3 +19,36 @@ packages = ["src/hyprdisplay_gui"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "hyprdisplay_gui"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Shared layout state does not depend on features, GTK or IPC"
+type = "forbidden"
+source_modules = ["hyprdisplay_gui.layout_model"]
+forbidden_modules = ["gi", "hyprdisplay_gui.daemon_client", "hyprdisplay_gui.settings", "hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", "hyprdisplay_gui.layout_settings", "hyprdisplay_gui.window", "hyprdisplay_gui.main"]
+
+[[tool.importlinter.contracts]]
+name = "Feature controllers do not depend on views, GTK or IPC"
+type = "forbidden"
+source_modules = ["hyprdisplay_gui.outputs_canvas.controller", "hyprdisplay_gui.output_settings.controller", "hyprdisplay_gui.layout_settings.controller"]
+forbidden_modules = ["gi", "hyprdisplay_gui.daemon_client", "hyprdisplay_gui.settings", "hyprdisplay_gui.outputs_canvas.view", "hyprdisplay_gui.output_settings.view", "hyprdisplay_gui.layout_settings.view", "hyprdisplay_gui.window", "hyprdisplay_gui.main"]
+
+[[tool.importlinter.contracts]]
+name = "Feature views do not access IPC or settings"
+type = "forbidden"
+source_modules = ["hyprdisplay_gui.outputs_canvas.view", "hyprdisplay_gui.output_settings.view", "hyprdisplay_gui.layout_settings.view", "hyprdisplay_gui.window"]
+forbidden_modules = ["hyprdisplay_gui.daemon_client", "hyprdisplay_gui.settings"]
+
+[[tool.importlinter.contracts]]
+name = "Feature slices are independent"
+type = "independence"
+modules = ["hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", "hyprdisplay_gui.layout_settings"]
+
+[[tool.importlinter.contracts]]
+name = "IPC client and settings are independent of UI features"
+type = "forbidden"
+source_modules = ["hyprdisplay_gui.daemon_client", "hyprdisplay_gui.settings"]
+forbidden_modules = ["gi", "hyprdisplay_gui.layout_model", "hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", "hyprdisplay_gui.layout_settings", "hyprdisplay_gui.window", "hyprdisplay_gui.main"]

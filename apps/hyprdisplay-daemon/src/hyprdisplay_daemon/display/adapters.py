@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 from typing import Literal
@@ -33,6 +34,7 @@ class HyprlandMonitor(BaseModel):
     y: int
     scale: float
     transform: Literal[0, 1, 2, 3]
+    disabled: bool = False
 
 
 ROTATIONS = (Rotation.NORMAL, Rotation.CLOCKWISE_270, Rotation.CLOCKWISE_180, Rotation.CLOCKWISE_90)
@@ -40,27 +42,49 @@ ROTATIONS = (Rotation.NORMAL, Rotation.CLOCKWISE_270, Rotation.CLOCKWISE_180, Ro
 
 def load_displays() -> list[Display]:
     result = subprocess.run(
-        [Settings().hyprctl, "-j", "monitors"], check=True, capture_output=True, text=True
+        [Settings().hyprctl, "-j", "monitors", "all"], check=True, capture_output=True, text=True
     )
     monitors = TypeAdapter(list[HyprlandMonitor]).validate_json(result.stdout)
-    return [
-        Display(
-            connector=monitor.name,
-            available_modes=tuple(parse_mode(mode) for mode in monitor.available_modes),
-            identity=DisplayIdentity(make=monitor.make, model=monitor.model, serial=monitor.serial),
-            settings=DisplaySettings(
-                mode=DisplayMode(
-                    width=DisplayDimensionSize(monitor.width),
-                    height=DisplayDimensionSize(monitor.height),
-                    refresh_rate=RefreshRate(monitor.refresh_rate),
-                ),
-                position=Position(x=monitor.x, y=monitor.y),
-                scale=DisplayScale(monitor.scale),
-                rotation=ROTATIONS[monitor.transform],
-            ),
+    return [display_from_monitor(monitor) for monitor in monitors]
+
+
+def display_from_monitor(monitor: HyprlandMonitor) -> Display:
+    modes = tuple(parse_mode(mode) for mode in monitor.available_modes)
+    invalid_size = monitor.width <= 0 or monitor.height <= 0
+    missing_mode = monitor.refresh_rate <= 0 or invalid_size
+    if monitor.disabled and missing_mode:
+        if not modes:
+            raise ValueError(f"Disabled monitor has no available modes: {monitor.name}")
+        current = modes[0]
+    else:
+        current = DisplayMode(
+            width=DisplayDimensionSize(monitor.width),
+            height=DisplayDimensionSize(monitor.height),
+            refresh_rate=RefreshRate(monitor.refresh_rate),
         )
-        for monitor in monitors
-    ]
+    current = next(
+        (
+            mode
+            for mode in modes
+            if mode.resolution == current.resolution
+            and f"{mode.refresh_rate.hertz:.2f}" == f"{current.refresh_rate.hertz:.2f}"
+        ),
+        current,
+    )
+    if current not in modes:
+        modes = (*modes, current)
+    return Display(
+        connector=monitor.name,
+        enabled=not monitor.disabled,
+        available_modes=modes,
+        identity=DisplayIdentity(make=monitor.make, model=monitor.model, serial=monitor.serial),
+        settings=DisplaySettings(
+            mode=current,
+            position=Position(x=monitor.x, y=monitor.y),
+            scale=DisplayScale(monitor.scale if monitor.scale > 0 else 1),
+            rotation=ROTATIONS[monitor.transform],
+        ),
+    )
 
 
 def parse_mode(value: str) -> DisplayMode:
@@ -75,17 +99,37 @@ def parse_mode(value: str) -> DisplayMode:
 
 
 def apply_displays(displays: tuple[Display, ...]) -> None:
-    for display in displays:
+    if displays and not any(display.enabled for display in displays):
+        raise ValueError("At least one monitor must remain enabled")
+    executable = Settings().hyprctl
+    probe = subprocess.run(
+        [executable, "eval", "return 1"], check=False, capture_output=True, text=True
+    )
+    lua = probe.returncode == 0 and probe.stdout.strip() == "ok"
+    for display in sorted(displays, key=lambda item: not item.enabled):
         settings = display.settings
         mode = settings.mode
-        value = (
-            f"{display.connector},{mode.width.value}x{mode.height.value}@{mode.refresh_rate.hertz},"
-            f"{settings.position.x}x{settings.position.y},{settings.scale.value},"
-            f"transform,{ROTATIONS.index(settings.rotation)}"
-        )
-        subprocess.run(
-            [Settings().hyprctl, "keyword", "monitor", value],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        resolution = f"{mode.width.value}x{mode.height.value}@{mode.refresh_rate.hertz}"
+        position = f"{settings.position.x}x{settings.position.y}"
+        if lua:
+            output = json.dumps(display.connector)
+            if display.enabled:
+                expression = (
+                    f"hl.monitor({{ output = {output}, mode = {json.dumps(resolution)}, "
+                    f"position = {json.dumps(position)}, scale = {settings.scale.value}, "
+                    f"transform = {ROTATIONS.index(settings.rotation)} }})"
+                )
+            else:
+                expression = f"hl.monitor({{ output = {output}, disabled = true }})"
+            arguments = [executable, "eval", expression]
+        else:
+            value = f"{display.connector},disable"
+            if display.enabled:
+                value = (
+                    f"{display.connector},{resolution},{position},{settings.scale.value},"
+                    f"transform,{ROTATIONS.index(settings.rotation)}"
+                )
+            arguments = [executable, "keyword", "monitor", value]
+        result = subprocess.run(arguments, check=True, capture_output=True, text=True)
+        if result.stdout.strip() != "ok":
+            raise RuntimeError(f"Hyprland rejected {display.connector}: {result.stdout.strip()}")

@@ -100,6 +100,7 @@ class Display:
     settings: DisplaySettings
     available_modes: tuple[DisplayMode, ...] = ()
     connector: str = ""
+    enabled: bool = True
 
     def apply_settings(self, settings: DisplaySettings) -> Display:
         return replace(self, settings=settings)

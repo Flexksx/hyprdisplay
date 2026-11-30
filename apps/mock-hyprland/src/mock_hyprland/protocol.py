@@ -18,6 +18,7 @@ class Monitor(BaseModel):
     y: int
     scale: float
     transform: Literal[0, 1, 2, 3]
+    disabled: bool = False
 
 
 class Connect(BaseModel):

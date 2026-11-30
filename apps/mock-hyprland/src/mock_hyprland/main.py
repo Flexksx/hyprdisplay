@@ -107,13 +107,18 @@ def hyprctl(context: click.Context, json_output: int) -> None:
 
 
 @hyprctl.command("monitors")
+@click.argument("all_monitors", required=False)
 @click.pass_obj
-def hyprctl_monitors(options: HyprctlOptions) -> None:
+def hyprctl_monitors(options: HyprctlOptions, all_monitors: str | None) -> None:
     if not options.json_output:
         raise click.ClickException("Only JSON monitor output is supported")
     result = request(Monitors())
     if not isinstance(result, list):
         raise click.ClickException("Invalid monitors response")
+    if all_monitors not in (None, "all"):
+        raise click.ClickException("Unknown monitors argument")
+    if all_monitors is None:
+        result = [monitor for monitor in result if not monitor.disabled]
     click.echo(MONITORS.dump_json(result, by_alias=True).decode())
 
 

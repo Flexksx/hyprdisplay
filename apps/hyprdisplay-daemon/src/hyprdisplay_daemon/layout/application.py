@@ -25,12 +25,16 @@ def connected_layout(
     if saved is not None:
         return Layout(
             tuple(
-                display.apply_settings(
-                    next(
+                replace(
+                    display,
+                    settings=next(
                         item.settings
                         for item in saved.displays
                         if item.identity == display.identity
-                    )
+                    ),
+                    enabled=next(
+                        item.enabled for item in saved.displays if item.identity == display.identity
+                    ),
                 )
                 for display in displays
             )

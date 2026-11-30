@@ -3,13 +3,38 @@
 Display management for Hyprland, with a graphical app and a background daemon.
 
 The daemon configures connected monitors and restores their saved settings. The GTK app shows
-connected displays, lets you drag them, select modes, and save or load named layouts. Changes are
+connected displays, lets you drag them, select modes, enable or disable monitors, and save or load
+named layouts. Changes are
 applied only when you select Apply. Refresh reloads connected displays and discards pending changes.
 
 Enter the development shell with `nix develop`, then run `just sync`. In a Hyprland session, start
-`just start unit hyprdisplay-daemon`, then `just start unit hyprdisplay-gui` in another terminal.
+`just start hyprdisplay-daemon`, then `just start hyprdisplay-gui` in another terminal.
 The app connects to the daemon through a local Unix socket. Both must use the same
 `HYPRDISPLAY_IPC_SOCKET` if the default is overridden.
 
 Use `just` to list project tasks. `just test repo` runs the daemon and mock in separate processes
 with isolated sockets and configuration. `just test all` also runs the app tests.
+
+## Nix
+
+The flake provides `hyprdisplay-daemon` and `hyprdisplay-gui` packages, plus NixOS and Home Manager
+modules. Import one module into your configuration and enable the service:
+
+```nix
+{
+  imports = [inputs.hyprdisplay.nixosModules.default];
+  # For Home Manager, use inputs.hyprdisplay.homeManagerModules.default instead.
+  services.hyprdisplays = {
+    enable = true;
+    gui.enable = true;
+  };
+}
+```
+
+The service runs as a user service in the graphical session. The session must import
+`HYPRLAND_INSTANCE_SIGNATURE` and `XDG_RUNTIME_DIR` into the systemd user environment. Hyprland
+session managers such as UWSM do this. Run `hyprdisplay-gui` or launch Hyprdisplay from the app menu.
+Use `journalctl --user -u hyprdisplay` to inspect daemon logs.
+
+To build without enabling the service, run `nix build .#hyprdisplay-daemon` or
+`nix build .#hyprdisplay-gui`.

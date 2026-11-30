@@ -19,7 +19,7 @@ export MOCK_HYPRLAND_DIR=/tmp/mock-hyprland
 export HYPRDISPLAY_EVENT_SOCKET=$MOCK_HYPRLAND_DIR/events.sock
 export HYPRDISPLAY_HYPRCTL="$PWD/apps/mock-hyprland/.venv/bin/mock-hyprland-hyprctl"
 export XDG_CONFIG_HOME=/tmp/hyprdisplay-mock-config
-just start daemon
+just start hyprdisplay-daemon
 ```
 
 Wait until `uv run --project apps/mock-hyprland mock-hyprland status` reports a listener,

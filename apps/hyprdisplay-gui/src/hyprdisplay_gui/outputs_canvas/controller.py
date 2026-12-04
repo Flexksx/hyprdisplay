@@ -1,4 +1,4 @@
-from hyprdisplay_gui.layout_model import LayoutModel
+from hyprdisplay_gui.layout_editor import LayoutModel
 
 
 class OutputsCanvasController:
@@ -6,8 +6,8 @@ class OutputsCanvasController:
         self.model = model
 
     def select(self, index: int | None) -> None:
-        self.model.selected = index
+        self.model.select(index)
 
     def move(self, index: int, x: int, y: int) -> None:
-        self.model.changes[index]["x"] = x
-        self.model.changes[index]["y"] = y
+        self.model.drafts[index].change.x = x
+        self.model.drafts[index].change.y = y

@@ -8,13 +8,13 @@ all:
     @for project in apps/*; do if test -d "$project/tests" && find "$project/tests" -name 'test_*.py' -print -quit | grep -q .; then (cd "$project" && uv run pytest) || exit; fi; done
     just test repo
 
-hyprdisplay-daemon *FLAGS:
+daemon *FLAGS:
     uv run --directory apps/hyprdisplay-daemon --with pytest pytest {{FLAGS}}
 
-hyprdisplay-gui *FLAGS:
+gui *FLAGS:
     uv run --directory apps/hyprdisplay-gui --with pytest pytest {{FLAGS}}
 
-mock-hyprland *FLAGS:
+mock *FLAGS:
     uv run --directory apps/mock-hyprland --with pytest pytest {{FLAGS}}
 
 repo *FLAGS:

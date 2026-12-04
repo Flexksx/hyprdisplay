@@ -17,8 +17,8 @@
       categories = ["Settings" "HardwareSettings"];
     };
   in {
-    packages.hyprdisplay-daemon = python.buildPythonApplication {
-      pname = "hyprdisplay-daemon";
+    packages.daemon = python.buildPythonApplication {
+      pname = "daemon";
       version = "0.1.0";
       pyproject = true;
       src = source ../apps/hyprdisplay-daemon;
@@ -31,13 +31,13 @@
         platforms = pkgs.lib.platforms.linux;
       };
     };
-    packages.hyprdisplay-gui = python.buildPythonApplication {
-      pname = "hyprdisplay-gui";
+    packages.gui = python.buildPythonApplication {
+      pname = "gui";
       version = "0.1.0";
       pyproject = true;
       src = source ../apps/hyprdisplay-gui;
       build-system = [python.hatchling];
-      dependencies = [python.pygobject3 python.pycairo python.pydantic-settings];
+      dependencies = [python.pygobject3 python.pycairo python.pydantic-settings self.packages.${pkgs.stdenv.hostPlatform.system}.daemon];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection];
       buildInputs = [pkgs.gtk4];
       nativeCheckInputs = [python.pytestCheckHook];
@@ -53,7 +53,7 @@
         platforms = pkgs.lib.platforms.linux;
       };
     };
-    packages.default = self.packages.${pkgs.stdenv.hostPlatform.system}.hyprdisplay-gui;
+    packages.default = self.packages.${pkgs.stdenv.hostPlatform.system}.gui;
   };
   flake.nixosModules.default = import ../infra/nix/nixos.nix self;
   flake.homeManagerModules.default = import ../infra/nix/home-manager.nix self;

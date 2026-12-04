@@ -7,11 +7,11 @@ default:
 all:
     @for project in apps/*; do uv build --project "$project" || exit; done
 
-hyprdisplay-daemon:
+daemon:
     uv build --project apps/hyprdisplay-daemon
 
-hyprdisplay-gui:
+gui:
     uv build --project apps/hyprdisplay-gui
 
-mock-hyprland:
+mock:
     uv build --project apps/mock-hyprland

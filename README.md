@@ -8,7 +8,7 @@ named layouts. Changes are
 applied only when you select Apply. Refresh reloads connected displays and discards pending changes.
 
 Enter the development shell with `nix develop`, then run `just sync`. In a Hyprland session, start
-`just start hyprdisplay-daemon`, then `just start hyprdisplay-gui` in another terminal.
+`just start daemon`, then `just start gui` in another terminal.
 The app connects to the daemon through a local Unix socket. Both must use the same
 `HYPRDISPLAY_IPC_SOCKET` if the default is overridden.
 
@@ -17,7 +17,7 @@ with isolated sockets and configuration. `just test all` also runs the app tests
 
 ## Nix
 
-The flake provides `hyprdisplay-daemon` and `hyprdisplay-gui` packages, plus NixOS and Home Manager
+The flake provides `daemon` and `gui` packages, plus NixOS and Home Manager
 modules. Import one module into your configuration and enable the service:
 
 ```nix
@@ -36,5 +36,5 @@ The service runs as a user service in the graphical session. The session must im
 session managers such as UWSM do this. Run `hyprdisplay-gui` or launch Hyprdisplay from the app menu.
 Use `journalctl --user -u hyprdisplay` to inspect daemon logs.
 
-To build without enabling the service, run `nix build .#hyprdisplay-daemon` or
-`nix build .#hyprdisplay-gui`.
+To build without enabling the service, run `nix build .#daemon` or
+`nix build .#gui`.

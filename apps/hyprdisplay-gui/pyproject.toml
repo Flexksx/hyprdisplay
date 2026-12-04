@@ -1,8 +1,13 @@
 [project]
-name = "hyprdisplay-gui"
+name = "gui"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = ["pygobject>=3.50", "pycairo>=1.27", "pydantic-settings>=2.12"]
+dependencies = [
+    "pygobject>=3.50",
+    "pycairo>=1.27",
+    "pydantic-settings>=2.12",
+    "daemon",
+]
 
 [project.scripts]
 hyprdisplay-gui = "hyprdisplay_gui.main:main"
@@ -27,7 +32,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Shared layout state does not depend on features, GTK or IPC"
 type = "forbidden"
-source_modules = ["hyprdisplay_gui.layout_model"]
+source_modules = ["hyprdisplay_gui.layout_editor"]
 forbidden_modules = ["gi", "hyprdisplay_gui.daemon_client", "hyprdisplay_gui.settings", "hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", "hyprdisplay_gui.layout_settings", "hyprdisplay_gui.window", "hyprdisplay_gui.main"]
 
 [[tool.importlinter.contracts]]
@@ -51,4 +56,7 @@ modules = ["hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", 
 name = "IPC client and settings are independent of UI features"
 type = "forbidden"
 source_modules = ["hyprdisplay_gui.daemon_client", "hyprdisplay_gui.settings"]
-forbidden_modules = ["gi", "hyprdisplay_gui.layout_model", "hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", "hyprdisplay_gui.layout_settings", "hyprdisplay_gui.window", "hyprdisplay_gui.main"]
+forbidden_modules = ["gi", "hyprdisplay_gui.layout_editor", "hyprdisplay_gui.outputs_canvas", "hyprdisplay_gui.output_settings", "hyprdisplay_gui.layout_settings", "hyprdisplay_gui.window", "hyprdisplay_gui.main"]
+
+[tool.uv.sources]
+daemon = { path = "../hyprdisplay-daemon", editable = true }

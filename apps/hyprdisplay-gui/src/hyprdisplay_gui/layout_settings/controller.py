@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
-from hyprdisplay_gui.layout_model import LayoutModel
+from hyprdisplay_gui.layout_editor import LayoutModel
 
 
 class LayoutSettingsController:
@@ -11,8 +11,9 @@ class LayoutSettingsController:
 
     def refresh(self) -> list[str]:
         state = self.request("state")
+        layouts: list[str] = list(state["layouts"])
         self.model.refresh(state)
-        return list(state["layouts"])
+        return layouts
 
     def apply(self) -> None:
         self.request("apply", displays=self.model.requested_displays())

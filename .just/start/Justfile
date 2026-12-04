@@ -4,11 +4,11 @@ set working-directory := "../.."
 default:
     just --list --justfile {{source_file()}}
 
-hyprdisplay-daemon *FLAGS:
+daemon *FLAGS:
     uv run --project apps/hyprdisplay-daemon hyprdisplay-daemon {{FLAGS}}
 
-hyprdisplay-gui *FLAGS:
+gui *FLAGS:
     uv run --project apps/hyprdisplay-gui hyprdisplay-gui {{FLAGS}}
 
-mock-hyprland *FLAGS:
+mock *FLAGS:
     uv run --project apps/mock-hyprland mock-hyprland serve {{FLAGS}}

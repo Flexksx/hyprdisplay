@@ -52,3 +52,9 @@ class Layout:
                 for item in self.displays
             )
         )
+
+
+@dataclass(frozen=True, slots=True)
+class NamedLayout:
+    name: str
+    layout: Layout

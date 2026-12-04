@@ -11,15 +11,22 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from hyprdisplay_daemon.display.adapters import apply_displays, load_displays
 from hyprdisplay_daemon.display.domain import (
+    Display,
     DisplayIdentity,
     DisplayMode,
     DisplayScale,
     Position,
     Rotation,
 )
-from hyprdisplay_daemon.layout.adapters import LAYOUTS, save_layout
-from hyprdisplay_daemon.layout.domain import Layout
-from hyprdisplay_daemon.settings import Settings
+from hyprdisplay_daemon.layout.adapters import (
+    LAYOUTS,
+    layouts_for,
+    load_layout,
+    named_layouts,
+    save_layout,
+    write_named_layouts,
+)
+from hyprdisplay_daemon.layout.domain import Layout, NamedLayout
 
 
 class DisplayChange(BaseModel):
@@ -35,24 +42,6 @@ class DisplayChange(BaseModel):
 
 
 CHANGES = TypeAdapter(list[DisplayChange])
-NAMED_LAYOUTS = TypeAdapter(dict[str, Layout])
-
-
-def named_path() -> Path:
-    return Settings().layout_path.with_name("named-layouts.json")
-
-
-def named_layouts() -> dict[str, Layout]:
-    path = named_path()
-    return NAMED_LAYOUTS.validate_json(path.read_text()) if path.exists() else {}
-
-
-def write_named_layouts(layouts: dict[str, Layout]) -> None:
-    path = named_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(NAMED_LAYOUTS.dump_python(layouts, mode="json"), indent=2))
-    temporary.replace(path)
 
 
 def changed_layout(changes: list[DisplayChange]) -> Layout:
@@ -79,26 +68,36 @@ def changed_layout(changes: list[DisplayChange]) -> Layout:
     return Layout(tuple(updated))
 
 
+def current_displays() -> list[Display]:
+    displays = load_displays()
+    saved = load_layout(frozenset(display.identity for display in displays))
+    if saved is None:
+        return displays
+    for index, display in enumerate(displays):
+        previous = next(item for item in saved.displays if item.identity == display.identity)
+        if display.enabled or previous.enabled:
+            continue
+        settings = previous.settings
+        if settings.mode not in display.available_modes:
+            settings = replace(settings, mode=display.settings.mode)
+        displays[index] = replace(display, settings=settings)
+    return displays
+
+
 def dispatch(request: dict[str, object]) -> object:
     action = request.get("action")
     if action == "state":
+        displays = current_displays()
         return {
-            "displays": LAYOUTS.dump_python([Layout(tuple(load_displays()))], mode="json")[0][
-                "displays"
-            ],
-            "layouts": sorted(named_layouts()),
+            "displays": LAYOUTS.dump_python([Layout(tuple(displays))], mode="json")[0]["displays"],
+            "layouts": sorted(item.name for item in layouts_for(displays)),
         }
     if action == "load":
         name = request.get("name")
-        layouts = named_layouts()
-        if not isinstance(name, str) or name not in layouts:
-            raise ValueError("Unknown layout")
-        saved = layouts[name]
         current = load_displays()
-        if saved.identity != frozenset(d.identity for d in current) or len(current) != len(
-            saved.displays
-        ):
-            raise ValueError("Layout does not match connected displays")
+        saved = next((item.layout for item in layouts_for(current) if item.name == name), None)
+        if saved is None:
+            raise ValueError("Unknown layout for connected displays")
         changes = []
         for display in current:
             previous = next(d for d in saved.displays if d.identity == display.identity)
@@ -120,13 +119,16 @@ def dispatch(request: dict[str, object]) -> object:
         return changes
     if action == "delete":
         name = request.get("name")
+        current = load_displays()
+        matching = layouts_for(current)
+        if not isinstance(name, str) or not any(item.name == name for item in matching):
+            raise ValueError("Unknown layout for connected displays")
+        removed = next(item for item in matching if item.name == name)
         layouts = named_layouts()
-        if not isinstance(name, str) or name not in layouts:
-            raise ValueError("Unknown layout")
-        del layouts[name]
+        layouts.remove(removed)
         write_named_layouts(layouts)
         logging.info("Deleted layout: %s", name)
-        return sorted(layouts)
+        return sorted(item.name for item in matching if item != removed)
     if action in ("apply", "save"):
         layout = changed_layout(CHANGES.validate_json(json.dumps(request.get("displays"))))
         if action == "apply":
@@ -134,11 +136,18 @@ def dispatch(request: dict[str, object]) -> object:
             save_layout(layout)
             logging.info("Applied layout for %s monitors", len(layout.displays))
         else:
+            if not layout.displays:
+                raise ValueError("Connect a display before saving a named layout")
             name = request.get("name")
             if not isinstance(name, str) or not name.strip():
                 raise ValueError("Layout name must not be empty")
-            layouts = named_layouts()
-            layouts[name.strip()] = layout
+            name = name.strip()
+            layouts = [
+                item
+                for item in named_layouts()
+                if item.name != name or item.layout.identity != layout.identity
+            ]
+            layouts.append(NamedLayout(name, layout))
             write_named_layouts(layouts)
             logging.info("Saved layout: %s", name.strip())
         return None

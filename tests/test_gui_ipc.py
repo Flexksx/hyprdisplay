@@ -118,10 +118,13 @@ def test_apply_disable_and_reload_layout(display_system: DisplaySystem) -> None:
         }
         for d in displays
     ]
+    changes[1]["x"] = 4000
+    changes[1]["y"] = 200
     assert request(system, "save", name="One screen", displays=changes) == {"result": None}
     assert request(system, "apply", displays=changes) == {"result": None}
     assert [item.disabled for item in system.monitors()] == [False, True]
-    assert len(request(system, "state")["result"]["displays"]) == 2
+    state = request(system, "state")["result"]["displays"]
+    assert state[1]["settings"]["position"] == {"x": 4000, "y": 200}
     changes[1]["enabled"] = True
     assert request(system, "apply", displays=changes) == {"result": None}
     assert not system.monitors()[1].disabled

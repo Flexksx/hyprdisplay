@@ -2,7 +2,12 @@ from enum import Enum, auto
 
 from core.display import Display, DisplayChange, Position
 from core.layout.model import Layout
-from core.layout.ports import ApplyDisplays, LoadDisplays, RememberedLayouts
+from core.layout.ports import (
+    ApplyDisplays,
+    LoadDisplays,
+    ReadRememberedLayouts,
+    WriteRememberedLayouts,
+)
 
 
 class StartupAction(Enum):
@@ -11,66 +16,94 @@ class StartupAction(Enum):
     RESTORED = auto()
 
 
-class LiveLayouts:
-    def __init__(
-        self,
-        *,
-        load_displays: LoadDisplays,
-        apply_displays: ApplyDisplays,
-        remembered: RememberedLayouts,
-    ) -> None:
-        self._load_displays = load_displays
-        self._apply_displays = apply_displays
-        self._remembered = remembered
+def initialize(
+    displays: list[Display],
+    *,
+    apply_displays: ApplyDisplays,
+    read_remembered: ReadRememberedLayouts,
+    write_remembered: WriteRememberedLayouts,
+) -> StartupAction:
+    current = Layout.from_connected_displays(tuple(displays))
+    if not current.displays:
+        return StartupAction.NO_DISPLAYS
+    saved = _recent_for(current, read_remembered())
+    if saved is None:
+        _remember(current, read_remembered(), write_remembered)
+        return StartupAction.SAVED
+    _apply_layout(current.restore(saved), apply_displays)
+    return StartupAction.RESTORED
 
-    def initialize(self, displays: list[Display]) -> StartupAction:
-        current = Layout.from_connected_displays(tuple(displays))
-        if not current.displays:
-            return StartupAction.NO_DISPLAYS
-        saved = self._recent_for(current)
-        if saved is None:
-            self._remember(current)
-            return StartupAction.SAVED
-        self._apply(current.restore(saved))
-        return StartupAction.RESTORED
 
-    def reconcile(self, added_connector: str | None = None) -> None:
-        self._apply(self._connected_layout(self.connected(), added_connector))
+def reconcile(
+    added_connector: str | None = None,
+    *,
+    load_displays: LoadDisplays,
+    apply_displays: ApplyDisplays,
+    read_remembered: ReadRememberedLayouts,
+) -> None:
+    current = connected(load_displays=load_displays)
+    layout = _restore_or_place(current, read_remembered(), added_connector)
+    _apply_layout(layout, apply_displays)
 
-    def reposition(self, connector: str, position: Position) -> None:
-        layout = self._connected_layout(self.connected()).reposition(connector, position)
-        self._apply(layout)
-        self._remember(layout)
 
-    def state(self) -> Layout:
-        current = self.connected()
-        saved = self._recent_for(current)
-        return current if saved is None else current.remember_disabled_settings(saved)
+def reposition(
+    connector: str,
+    position: Position,
+    *,
+    load_displays: LoadDisplays,
+    apply_displays: ApplyDisplays,
+    read_remembered: ReadRememberedLayouts,
+    write_remembered: WriteRememberedLayouts,
+) -> None:
+    current = connected(load_displays=load_displays)
+    layout = _restore_or_place(current, read_remembered()).reposition(connector, position)
+    _apply_layout(layout, apply_displays)
+    _remember(layout, read_remembered(), write_remembered)
 
-    def apply(self, changes: tuple[DisplayChange, ...]) -> None:
-        layout = self.connected().with_changes(changes)
-        self._apply(layout)
-        self._remember(layout)
 
-    def connected(self) -> Layout:
-        return Layout.from_connected_displays(tuple(self._load_displays()))
+def state(*, load_displays: LoadDisplays, read_remembered: ReadRememberedLayouts) -> Layout:
+    current = connected(load_displays=load_displays)
+    saved = _recent_for(current, read_remembered())
+    return current if saved is None else current.remember_disabled_settings(saved)
 
-    def _connected_layout(self, current: Layout, added_connector: str | None = None) -> Layout:
-        saved = self._recent_for(current)
-        if saved is not None:
-            return current.restore(saved)
-        return current if added_connector is None else current.place_new_display(added_connector)
 
-    def _apply(self, layout: Layout) -> None:
-        layout.require_enabled_display()
-        self._apply_displays(layout.displays)
+def apply(
+    changes: tuple[DisplayChange, ...],
+    *,
+    load_displays: LoadDisplays,
+    apply_displays: ApplyDisplays,
+    read_remembered: ReadRememberedLayouts,
+    write_remembered: WriteRememberedLayouts,
+) -> None:
+    layout = connected(load_displays=load_displays).with_changes(changes)
+    _apply_layout(layout, apply_displays)
+    _remember(layout, read_remembered(), write_remembered)
 
-    def _recent_for(self, current: Layout) -> Layout | None:
-        return next(
-            (layout for layout in self._remembered.read() if current.matches_displays(layout)),
-            None,
-        )
 
-    def _remember(self, layout: Layout) -> None:
-        recent = [item for item in self._remembered.read() if not layout.matches_displays(item)]
-        self._remembered.write([*recent, layout])
+def connected(*, load_displays: LoadDisplays) -> Layout:
+    return Layout.from_connected_displays(tuple(load_displays()))
+
+
+def _restore_or_place(
+    current: Layout, remembered: list[Layout], added_connector: str | None = None
+) -> Layout:
+    saved = _recent_for(current, remembered)
+    if saved is not None:
+        return current.restore(saved)
+    return current if added_connector is None else current.place_new_display(added_connector)
+
+
+def _apply_layout(layout: Layout, apply_displays: ApplyDisplays) -> None:
+    layout.require_enabled_display()
+    apply_displays(layout.displays)
+
+
+def _recent_for(current: Layout, remembered: list[Layout]) -> Layout | None:
+    return next((layout for layout in remembered if current.matches_displays(layout)), None)
+
+
+def _remember(
+    layout: Layout, remembered: list[Layout], write_remembered: WriteRememberedLayouts
+) -> None:
+    recent = [item for item in remembered if not layout.matches_displays(item)]
+    write_remembered([*recent, layout])

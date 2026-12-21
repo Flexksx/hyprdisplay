@@ -1,34 +1,47 @@
 from core.display import DisplayChange
 from core.layout import Layout
 from core.saved_layouts.model import NamedLayout
-from core.saved_layouts.ports import NamedLayoutStore, ReadConnectedLayout
+from core.saved_layouts.ports import ReadConnectedLayout, ReadNamedLayouts, WriteNamedLayouts
 
 
-class SavedLayouts:
-    def __init__(self, *, connected: ReadConnectedLayout, store: NamedLayoutStore) -> None:
-        self._connected = connected
-        self._store = store
+def names_for(current: Layout, *, read_named: ReadNamedLayouts) -> tuple[str, ...]:
+    return _names_for(current, read_named())
 
-    def names_for(self, current: Layout) -> tuple[str, ...]:
-        return _names_for(current, self._store.read())
 
-    def save(self, name: str, changes: tuple[DisplayChange, ...]) -> None:
-        layout = self._connected().with_changes(changes)
-        named = NamedLayout.capture(name, layout)
-        others = [item for item in self._store.read() if not item.matches(named.name, layout)]
-        self._store.write([*others, named])
+def save(
+    name: str,
+    changes: tuple[DisplayChange, ...],
+    *,
+    connected: ReadConnectedLayout,
+    read_named: ReadNamedLayouts,
+    write_named: WriteNamedLayouts,
+) -> None:
+    layout = connected().with_changes(changes)
+    named = NamedLayout.capture(name, layout)
+    others = [item for item in read_named() if not item.matches(named.name, layout)]
+    write_named([*others, named])
 
-    def load(self, name: str | None) -> Layout:
-        current = self._connected()
-        saved = _find(current, name, self._store.read())
-        return saved.preview_for(current)
 
-    def delete(self, name: str | None) -> tuple[str, ...]:
-        current = self._connected()
-        layouts = self._store.read()
-        layouts.remove(_find(current, name, layouts))
-        self._store.write(layouts)
-        return _names_for(current, layouts)
+def load(
+    name: str | None, *, connected: ReadConnectedLayout, read_named: ReadNamedLayouts
+) -> Layout:
+    current = connected()
+    saved = _find(current, name, read_named())
+    return saved.preview_for(current)
+
+
+def delete(
+    name: str | None,
+    *,
+    connected: ReadConnectedLayout,
+    read_named: ReadNamedLayouts,
+    write_named: WriteNamedLayouts,
+) -> tuple[str, ...]:
+    current = connected()
+    layouts = read_named()
+    layouts.remove(_find(current, name, layouts))
+    write_named(layouts)
+    return _names_for(current, layouts)
 
 
 def _names_for(current: Layout, layouts: list[NamedLayout]) -> tuple[str, ...]:

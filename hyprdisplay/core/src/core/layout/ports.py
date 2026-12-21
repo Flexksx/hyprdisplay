@@ -1,14 +1,20 @@
-from collections.abc import Callable
 from typing import Protocol
 
 from core.display import Display
 from core.layout.model import Layout
 
-type LoadDisplays = Callable[[], list[Display]]
-type ApplyDisplays = Callable[[tuple[Display, ...]], None]
+
+class LoadDisplays(Protocol):
+    def __call__(self) -> list[Display]: ...
 
 
-class RememberedLayouts(Protocol):
-    def read(self) -> list[Layout]: ...
+class ApplyDisplays(Protocol):
+    def __call__(self, displays: tuple[Display, ...], /) -> None: ...
 
-    def write(self, layouts: list[Layout]) -> None: ...
+
+class ReadRememberedLayouts(Protocol):
+    def __call__(self) -> list[Layout]: ...
+
+
+class WriteRememberedLayouts(Protocol):
+    def __call__(self, layouts: list[Layout], /) -> None: ...

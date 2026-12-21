@@ -5,7 +5,7 @@ import socketserver
 import threading
 from dataclasses import asdict
 from pathlib import Path
-from typing import cast, override
+from typing import Protocol, cast, override
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
@@ -18,8 +18,35 @@ from core.display import (
     Position,
     Rotation,
 )
-from core.layout.use_cases import LiveLayouts
-from core.saved_layouts.use_cases import SavedLayouts
+from core.layout import Layout
+
+
+class ReadLayoutState(Protocol):
+    def __call__(self) -> Layout: ...
+
+
+class ListLayoutNames(Protocol):
+    def __call__(self, current: Layout, /) -> tuple[str, ...]: ...
+
+
+class LoadNamedLayout(Protocol):
+    def __call__(self, name: str | None, /) -> Layout: ...
+
+
+class DeleteNamedLayout(Protocol):
+    def __call__(self, name: str | None, /) -> tuple[str, ...]: ...
+
+
+class ApplyLayout(Protocol):
+    def __call__(self, changes: tuple[DisplayChange, ...], /) -> None: ...
+
+
+class SaveNamedLayout(Protocol):
+    def __call__(self, name: str, changes: tuple[DisplayChange, ...], /) -> None: ...
+
+
+class DispatchRequest(Protocol):
+    def __call__(self, request: dict[str, object], /) -> object: ...
 
 
 class DisplayChangePayload(BaseModel):
@@ -62,30 +89,39 @@ def _preview_display(display: Display) -> dict[str, object]:
     }
 
 
-def dispatch(request: dict[str, object], live: LiveLayouts, saved: SavedLayouts) -> object:
+def dispatch(
+    request: dict[str, object],
+    *,
+    read_state: ReadLayoutState,
+    names_for: ListLayoutNames,
+    load_named: LoadNamedLayout,
+    delete_named: DeleteNamedLayout,
+    apply_layout: ApplyLayout,
+    save_named: SaveNamedLayout,
+) -> object:
     action = request.get("action")
     raw_name = request.get("name")
     name = raw_name if isinstance(raw_name, str) else None
     if action == "state":
-        layout = live.state()
+        layout = read_state()
         return {
             "displays": DISPLAYS.dump_python(layout.displays, mode="json"),
-            "layouts": list(saved.names_for(layout)),
+            "layouts": list(names_for(layout)),
         }
     if action == "load":
-        return [_preview_display(display) for display in saved.load(name).displays]
+        return [_preview_display(display) for display in load_named(name).displays]
     if action == "delete":
-        names = saved.delete(name)
+        names = delete_named(name)
         logging.info("Deleted layout: %s", name)
         return list(names)
     if action in ("apply", "save"):
         payload = CHANGES.validate_json(json.dumps(request.get("displays")))
         changes = tuple(item.to_change() for item in payload)
         if action == "apply":
-            live.apply(changes)
+            apply_layout(changes)
             logging.info("Applied layout for %s monitors", len(changes))
         else:
-            saved.save(name or "", changes)
+            save_named(name or "", changes)
             logging.info("Saved layout: %s", (name or "").strip())
         return None
     raise ValueError("Unknown action")
@@ -104,7 +140,7 @@ class Handler(socketserver.StreamRequestHandler):
                 raise ValueError("Request must be an object")
             server = cast("Server", self.server)
             with server.lock:
-                result = dispatch(request, server.live, server.saved)
+                result = server.dispatch(request)
             response = {"result": result}
         except Exception as error:
             logging.exception("GUI request failed")
@@ -115,12 +151,9 @@ class Handler(socketserver.StreamRequestHandler):
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
-    def __init__(
-        self, path: Path, lock: threading.RLock, live: LiveLayouts, saved: SavedLayouts
-    ) -> None:
+    def __init__(self, path: Path, lock: threading.RLock, dispatch: DispatchRequest) -> None:
         self.lock = lock
-        self.live = live
-        self.saved = saved
+        self.dispatch = dispatch
         self.lock_file = path.with_suffix(".lock").open("a")
         try:
             fcntl.flock(self.lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -4,7 +4,7 @@ import pytest
 
 from core.display import Display, DisplayChange, Position
 from core.layout import Layout
-from core.layout.use_cases import LiveLayouts
+from core.layout.use_cases import apply, reposition
 
 
 @dataclass
@@ -32,13 +32,16 @@ def test_apply_rejects_replaced_display_before_running_effects(
 ) -> None:
     applied: list[tuple[Display, ...]] = []
     store = RememberedInMemory()
-    layouts = LiveLayouts(
-        load_displays=lambda: [display], apply_displays=applied.append, remembered=store
-    )
     change = replace(display_change(display, 100), identity=other_display.identity)
 
     with pytest.raises(ValueError, match="Display changed"):
-        layouts.apply((change,))
+        apply(
+            (change,),
+            load_displays=lambda: [display],
+            apply_displays=applied.append,
+            read_remembered=store.read,
+            write_remembered=store.write,
+        )
 
     assert applied == []
     assert store.recent == []
@@ -47,13 +50,16 @@ def test_apply_rejects_replaced_display_before_running_effects(
 def test_apply_rejects_all_disabled_displays_before_running_effects(display: Display) -> None:
     applied: list[tuple[Display, ...]] = []
     store = RememberedInMemory()
-    layouts = LiveLayouts(
-        load_displays=lambda: [display], apply_displays=applied.append, remembered=store
-    )
     change = replace(display_change(display, 100), enabled=False)
 
     with pytest.raises(ValueError, match="At least one monitor must remain enabled"):
-        layouts.apply((change,))
+        apply(
+            (change,),
+            load_displays=lambda: [display],
+            apply_displays=applied.append,
+            read_remembered=store.read,
+            write_remembered=store.write,
+        )
 
     assert applied == []
     assert store.recent == []
@@ -64,9 +70,15 @@ def test_reposition_does_not_remember_a_layout_the_compositor_rejects(display: D
         raise RuntimeError("Monitor vanished")
 
     store = RememberedInMemory(recent=[Layout((display,))])
-    layouts = LiveLayouts(load_displays=lambda: [display], apply_displays=reject, remembered=store)
 
     with pytest.raises(RuntimeError, match="Monitor vanished"):
-        layouts.reposition(display.connector, Position(100, 0))
+        reposition(
+            display.connector,
+            Position(100, 0),
+            load_displays=lambda: [display],
+            apply_displays=reject,
+            read_remembered=store.read,
+            write_remembered=store.write,
+        )
 
     assert store.recent == [Layout((display,))]

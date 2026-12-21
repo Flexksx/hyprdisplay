@@ -1,13 +1,16 @@
-from collections.abc import Callable
 from typing import Protocol
 
 from core.layout import Layout
 from core.saved_layouts.model import NamedLayout
 
-type ReadConnectedLayout = Callable[[], Layout]
+
+class ReadConnectedLayout(Protocol):
+    def __call__(self) -> Layout: ...
 
 
-class NamedLayoutStore(Protocol):
-    def read(self) -> list[NamedLayout]: ...
+class ReadNamedLayouts(Protocol):
+    def __call__(self) -> list[NamedLayout]: ...
 
-    def write(self, layouts: list[NamedLayout]) -> None: ...
+
+class WriteNamedLayouts(Protocol):
+    def __call__(self, layouts: list[NamedLayout], /) -> None: ...

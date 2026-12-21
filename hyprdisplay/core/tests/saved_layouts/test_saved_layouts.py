@@ -5,7 +5,7 @@ import pytest
 from core.display import Display
 from core.layout import Layout
 from core.saved_layouts import NamedLayout
-from core.saved_layouts.use_cases import SavedLayouts
+from core.saved_layouts.use_cases import delete, save
 
 
 @dataclass
@@ -25,9 +25,10 @@ def test_named_layout_deletion_only_affects_the_connected_monitor_set(
     connected = Layout((display,))
     other_desk = NamedLayout("Desk", Layout((other_display,)))
     store = NamedInMemory([NamedLayout("Desk", connected), other_desk])
-    layouts = SavedLayouts(connected=lambda: connected, store=store)
 
-    names = layouts.delete("Desk")
+    names = delete(
+        "Desk", connected=lambda: connected, read_named=store.read, write_named=store.write
+    )
 
     assert names == ()
     assert store.layouts == [other_desk]
@@ -35,9 +36,14 @@ def test_named_layout_deletion_only_affects_the_connected_monitor_set(
 
 def test_save_rejects_a_named_layout_without_displays() -> None:
     store = NamedInMemory()
-    layouts = SavedLayouts(connected=lambda: Layout(()), store=store)
 
     with pytest.raises(ValueError, match="Connect a display"):
-        layouts.save("Empty", ())
+        save(
+            "Empty",
+            (),
+            connected=lambda: Layout(()),
+            read_named=store.read,
+            write_named=store.write,
+        )
 
     assert store.layouts == []

@@ -3,7 +3,7 @@ from math import inf, nan
 
 import pytest
 
-from daemon.display.domain import (
+from core.display import (
     Display,
     DisplayDimensionSize,
     DisplayIdentity,

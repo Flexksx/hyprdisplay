@@ -1,59 +1,18 @@
 import argparse
 import logging
 import socket
-import subprocess
 import threading
+from functools import partial
 
-from daemon.display.adapters import apply_displays, load_displays
-from daemon.display.domain import Display, Position
+from core.display import Position
+from core.layout.use_cases import LiveLayouts, StartupAction
+from core.saved_layouts.use_cases import SavedLayouts
+from daemon.display.events import listen
+from daemon.display.hyprland import apply_displays, apply_event_layout, load_displays
 from daemon.ipc import Server
-from daemon.layout.adapters import load_layout, save_layout
-from daemon.layout.application import connected_layout, reposition_display
+from daemon.layout import RememberedLayoutFile
+from daemon.saved_layouts import NamedLayoutFile
 from daemon.settings import Settings
-
-
-def handle_event(event: str) -> None:
-    name, separator, connector = event.rstrip("\n").partition(">>")
-    if separator and name == "monitoradded":
-        logging.info("Monitor connected: %s", connector)
-        layout = connected_layout(load_displays, load_layout, connector)
-        apply_event_layout(layout.displays)
-    elif separator and name == "monitorremoved":
-        logging.info("Monitor disconnected: %s", connector)
-        layout = connected_layout(load_displays, load_layout)
-        apply_event_layout(layout.displays)
-
-
-def apply_event_layout(displays: tuple[Display, ...]) -> None:
-    try:
-        apply_displays(displays)
-    except subprocess.CalledProcessError, RuntimeError:
-        before = {display.connector for display in displays}
-        after = {display.connector for display in load_displays()}
-        if before == after:
-            raise
-        logging.info("Monitors changed while applying a layout; processing the next event")
-
-
-def listen(connection: socket.socket, lock: threading.RLock) -> None:
-    for event in connection.makefile(encoding="utf-8"):
-        with lock:
-            handle_event(event)
-
-
-def initialize_layout() -> None:
-    displays = load_displays()
-    logging.info("Detected monitors: %s", ", ".join(d.connector for d in displays) or "none")
-    if not displays:
-        return
-    saved = load_layout(frozenset(display.identity for display in displays))
-    layout = connected_layout(lambda: displays, load_layout)
-    if saved is None:
-        save_layout(layout)
-        logging.info("Saved current layout")
-    else:
-        apply_displays(layout.displays)
-        logging.info("Restored saved layout")
 
 
 def main() -> None:
@@ -64,24 +23,45 @@ def main() -> None:
     reposition.add_argument("x", type=int)
     reposition.add_argument("y", type=int)
     args = parser.parse_args()
+    settings = Settings()
+    remembered = RememberedLayoutFile(settings.layout_path)
+    load = partial(load_displays, settings.hyprctl)
+    layouts = LiveLayouts(
+        load_displays=load,
+        apply_displays=partial(apply_displays, executable=settings.hyprctl),
+        remembered=remembered,
+    )
     if args.command == "reposition":
-        layout = reposition_display(
-            load_displays, load_layout, save_layout, args.connector, Position(args.x, args.y)
-        )
-        apply_displays(layout.displays)
+        layouts.reposition(args.connector, Position(args.x, args.y))
         return
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    settings = Settings()
+    saved = SavedLayouts(
+        connected=layouts.connected,
+        store=NamedLayoutFile(settings.layout_path.with_name("named-layouts.json")),
+    )
+    event_layouts = LiveLayouts(
+        load_displays=load,
+        apply_displays=partial(apply_event_layout, executable=settings.hyprctl),
+        remembered=remembered,
+    )
     lock = threading.RLock()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.connect(str(settings.event_socket_path()))
-        with Server(settings.ipc_socket, lock) as server:
-            initialize_layout()
+        with Server(settings.ipc_socket, lock, layouts, saved) as server:
+            displays = load()
+            logging.info(
+                "Detected monitors: %s", ", ".join(d.connector for d in displays) or "none"
+            )
+            startup = layouts.initialize(displays)
+            if startup is StartupAction.SAVED:
+                logging.info("Saved current layout")
+            elif startup is StartupAction.RESTORED:
+                logging.info("Restored saved layout")
             logging.info("GUI socket listening at %s", settings.ipc_socket)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                listen(connection, lock)
+                listen(connection, lock, event_layouts.reconcile)
             finally:
                 server.shutdown()
                 thread.join()

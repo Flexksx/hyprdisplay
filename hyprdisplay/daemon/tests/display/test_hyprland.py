@@ -3,14 +3,13 @@ from dataclasses import replace
 
 import pytest
 
-from daemon.display.adapters import apply_displays
-from daemon.display.domain import Display
+from core.display import Display
+from daemon.display.hyprland import apply_displays
 
 
 def test_lua_configuration_applies_monitors_and_checks_response(
     display: Display, other_display: Display, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("HYPRDISPLAY_IPC_SOCKET", "/tmp/hyprdisplay-test.sock")
     calls = []
 
     def run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -18,7 +17,7 @@ def test_lua_configuration_applies_monitors_and_checks_response(
         return subprocess.CompletedProcess(args, 0, "ok\n", "")
 
     monkeypatch.setattr(subprocess, "run", run)
-    apply_displays((replace(display, enabled=False), other_display))
+    apply_displays((replace(display, enabled=False), other_display), executable="hyprctl")
     assert calls[0][1:] == ["eval", "return 1"]
     assert 'output = "second"' in calls[1][2]
     assert 'output = "first", disabled = true' in calls[2][2]
@@ -29,4 +28,4 @@ def test_lua_configuration_applies_monitors_and_checks_response(
 
     monkeypatch.setattr(subprocess, "run", rejected)
     with pytest.raises(RuntimeError, match="invalid monitor rule"):
-        apply_displays((display,))
+        apply_displays((display,), executable="hyprctl")

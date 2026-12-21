@@ -25,8 +25,8 @@ or `~/.config/hyprdisplay/layouts.json` when `XDG_CONFIG_HOME` is unset. See
 
 Import Linter checks the domain, application, and adapter boundaries as part of `just lint`.
 
-Run the domain unit tests and show coverage with:
+Run the core unit tests with:
 
 ```sh
-just test daemon --cov=daemon.display.domain --cov=daemon.layout.domain --cov-report=term-missing
+just test core
 ```

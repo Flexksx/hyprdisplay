@@ -1,21 +1,22 @@
 import json
+import logging
 import re
 import subprocess
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from core import DisplayScale, Rotation
-from daemon.display.domain import (
+from core.display import (
     Display,
     DisplayDimensionSize,
     DisplayIdentity,
     DisplayMode,
+    DisplayScale,
     DisplaySettings,
     Position,
     RefreshRate,
+    Rotation,
 )
-from daemon.settings import Settings
 
 
 class HyprlandMonitor(BaseModel):
@@ -39,9 +40,9 @@ class HyprlandMonitor(BaseModel):
 ROTATIONS = (Rotation.NORMAL, Rotation.CLOCKWISE_270, Rotation.CLOCKWISE_180, Rotation.CLOCKWISE_90)
 
 
-def load_displays() -> list[Display]:
+def load_displays(executable: str) -> list[Display]:
     result = subprocess.run(
-        [Settings().hyprctl, "-j", "monitors", "all"], check=True, capture_output=True, text=True
+        [executable, "-j", "monitors", "all"], check=True, capture_output=True, text=True
     )
     monitors = TypeAdapter(list[HyprlandMonitor]).validate_json(result.stdout)
     return [display_from_monitor(monitor) for monitor in monitors]
@@ -97,10 +98,18 @@ def parse_mode(value: str) -> DisplayMode:
     )
 
 
-def apply_displays(displays: tuple[Display, ...]) -> None:
-    if displays and not any(display.enabled for display in displays):
-        raise ValueError("At least one monitor must remain enabled")
-    executable = Settings().hyprctl
+def apply_event_layout(displays: tuple[Display, ...], *, executable: str) -> None:
+    try:
+        apply_displays(displays, executable=executable)
+    except subprocess.CalledProcessError, RuntimeError:
+        before = {display.connector for display in displays}
+        after = {display.connector for display in load_displays(executable)}
+        if before == after:
+            raise
+        logging.info("Monitors changed while applying a layout; processing the next event")
+
+
+def apply_displays(displays: tuple[Display, ...], *, executable: str) -> None:
     probe = subprocess.run(
         [executable, "eval", "return 1"], check=False, capture_output=True, text=True
     )

@@ -2,15 +2,16 @@ from dataclasses import replace
 
 import pytest
 
-from core import DisplayScale, Rotation
-from daemon.display.domain import (
+from core.display import (
     Display,
     DisplayDimensionSize,
     DisplayMode,
+    DisplayScale,
     Position,
     RefreshRate,
+    Rotation,
 )
-from daemon.layout.domain import Layout
+from core.layout import Layout
 
 
 @pytest.mark.parametrize("mode_order", [(0, 1, 2), (2, 1, 0), (1, 0, 2)])
@@ -73,25 +74,40 @@ def test_connect_rejects_duplicate_identity_and_missing_modes(display: Display) 
 
 
 @pytest.mark.parametrize("position", [Position(-200, 300), Position(0, 0), Position(3000, -100)])
-def test_update_changes_only_selected_display_settings(
+def test_reposition_changes_only_the_selected_display_position(
     display: Display, other_display: Display, position: Position
 ) -> None:
     layout = Layout((display, other_display))
 
-    settings = replace(other_display.settings, position=position, rotation=Rotation.CLOCKWISE_90)
-    changed_display = replace(
-        other_display, settings=settings, connector="new-connector", available_modes=()
-    )
-    updated = layout.update(changed_display)
+    updated = layout.reposition(other_display.connector, position)
 
     assert updated.displays[0] == display
-    assert updated.displays[1].settings == settings
-    assert updated.displays[1].identity == other_display.identity
-    assert updated.displays[1].connector == other_display.connector
-    assert updated.displays[1].available_modes == other_display.available_modes
-    assert layout.displays[1] == other_display
+    assert updated.displays[1] == replace(
+        other_display, settings=replace(other_display.settings, position=position)
+    )
 
 
-def test_update_rejects_unknown_identity(display: Display, other_display: Display) -> None:
-    with pytest.raises(ValueError, match="not in the layout"):
-        Layout((display,)).update(other_display)
+def test_reposition_rejects_unknown_connector(display: Display, other_display: Display) -> None:
+    with pytest.raises(ValueError, match="Unknown display"):
+        Layout((display,)).reposition(other_display.connector, Position(100, 0))
+
+
+def test_layout_rejects_duplicate_display_identities(display: Display) -> None:
+    with pytest.raises(ValueError, match="duplicate identities"):
+        Layout.from_connected_displays((display, replace(display, connector="DP-2")))
+
+
+def test_matches_displays_does_not_treat_a_legacy_duplicate_as_one_display(
+    display: Display,
+) -> None:
+    connected = Layout.from_connected_displays((display,))
+    historical = Layout((display, replace(display, connector="DP-2")))
+
+    assert not connected.matches_displays(historical)
+
+
+def test_layout_for_application_rejects_all_disabled_displays(display: Display) -> None:
+    layout = Layout((replace(display, enabled=False),))
+
+    with pytest.raises(ValueError, match="At least one monitor must remain enabled"):
+        layout.require_enabled_display()

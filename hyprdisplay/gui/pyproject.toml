@@ -26,8 +26,53 @@ packages = ["src/gui"]
 testpaths = ["tests"]
 
 [tool.importlinter]
-root_package = "gui"
+root_packages = ["core", "gui"]
 include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "GTK startup wires the window and the daemon client"
+type = "layers"
+containers = ["gui"]
+layers = [
+    "main",
+    "window | daemon_client",
+    "layout_settings | output_settings | outputs_canvas | settings",
+    "layout_editor",
+]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Feature views depend on controllers"
+type = "layers"
+containers = ["gui.layout_settings", "gui.output_settings"]
+layers = ["view", "controller"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Canvas views and controllers can use snapping"
+type = "layers"
+containers = ["gui.outputs_canvas"]
+layers = ["view", "controller", "snapping"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "The layout editor contains only its model"
+type = "layers"
+containers = ["gui.layout_editor"]
+layers = ["model"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "GUI talks to daemon over the socket, not Python imports"
+type = "forbidden"
+source_modules = ["gui"]
+forbidden_modules = ["daemon"]
+
+[[tool.importlinter.contracts]]
+name = "GUI can reuse core models but does not run core use cases"
+type = "forbidden"
+source_modules = ["gui"]
+forbidden_modules = ["core.*.ports", "core.*.use_cases"]
 
 [[tool.importlinter.contracts]]
 name = "Shared layout state does not depend on features, GTK or IPC"
@@ -46,11 +91,6 @@ name = "Feature views do not access IPC or settings"
 type = "forbidden"
 source_modules = ["gui.outputs_canvas.view", "gui.output_settings.view", "gui.layout_settings.view", "gui.window"]
 forbidden_modules = ["gui.daemon_client", "gui.settings"]
-
-[[tool.importlinter.contracts]]
-name = "Feature slices are independent"
-type = "independence"
-modules = ["gui.outputs_canvas", "gui.output_settings", "gui.layout_settings"]
 
 [[tool.importlinter.contracts]]
 name = "IPC client and settings are independent of UI features"

@@ -1,8 +1,23 @@
 from dataclasses import dataclass, replace
+from enum import IntEnum
 from math import isfinite
 from typing import override
 
-from core import DisplayScale, Rotation
+
+class Rotation(IntEnum):
+    NORMAL = 0
+    CLOCKWISE_90 = 90
+    CLOCKWISE_180 = 180
+    CLOCKWISE_270 = 270
+
+
+@dataclass(frozen=True, slots=True)
+class DisplayScale:
+    value: float
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.value) or self.value <= 0:
+            raise ValueError("Scale must be finite and positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +93,23 @@ class DisplaySettings:
     scale: DisplayScale
     rotation: Rotation
 
+    @property
+    def right_edge(self) -> float:
+        sideways = self.rotation in (Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_270)
+        width = self.mode.height if sideways else self.mode.width
+        return self.position.x + width.value / self.scale.value
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DisplayChange:
+    connector: str
+    identity: DisplayIdentity
+    mode: DisplayMode
+    position: Position
+    enabled: bool = True
+    scale: DisplayScale | None = None
+    rotation: Rotation | None = None
+
 
 @dataclass(frozen=True, slots=True)
 class Display:
@@ -87,5 +119,32 @@ class Display:
     connector: str = ""
     enabled: bool = True
 
+    @property
+    def preferred_mode(self) -> DisplayMode:
+        if not self.available_modes:
+            raise ValueError("Display has no available modes")
+        return max(self.available_modes, key=lambda mode: (mode.resolution, mode.refresh_rate))
+
     def apply_settings(self, settings: DisplaySettings) -> Display:
         return replace(self, settings=settings)
+
+    def reconfigure(self, change: DisplayChange) -> Display:
+        if (change.identity, change.connector) != (self.identity, self.connector):
+            raise ValueError(f"Display changed on {change.connector}; refresh and try again")
+        if change.mode not in self.available_modes:
+            raise ValueError(f"Invalid mode for {self.connector}")
+        settings = DisplaySettings(
+            mode=change.mode,
+            position=change.position,
+            scale=change.scale if change.scale is not None else self.settings.scale,
+            rotation=change.rotation if change.rotation is not None else self.settings.rotation,
+        )
+        return replace(self, settings=settings, enabled=change.enabled)
+
+    def remember_disabled_settings(self, prior: Display) -> Display:
+        if self.enabled or prior.enabled:
+            return self
+        settings = prior.settings
+        if settings.mode not in self.available_modes:
+            settings = replace(settings, mode=self.settings.mode)
+        return self.apply_settings(settings)

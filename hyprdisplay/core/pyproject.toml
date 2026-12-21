@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 [dependency-groups]
-dev = ["pytest>=9.1", "ruff>=0.16", "ty>=0.0.77"]
+dev = ["import-linter>=2.17", "pytest>=9.1", "ruff>=0.16", "ty>=0.0.77"]
 
 [build-system]
 requires = ["hatchling"]
@@ -12,3 +12,40 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/core"]
+
+[tool.importlinter]
+root_package = "core"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Saved Layouts depends on Layout, and Layout depends on Display"
+type = "layers"
+containers = ["core"]
+layers = ["saved_layouts", "layout", "display"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Display contains only its model"
+type = "layers"
+containers = ["core.display"]
+layers = ["model"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Use cases depend on ports and models within each slice"
+type = "layers"
+containers = ["core.layout", "core.saved_layouts"]
+layers = ["use_cases", "ports", "model"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Core models do not depend on ports or use cases across slices"
+type = "forbidden"
+source_modules = ["core.*.model"]
+forbidden_modules = ["core.*.ports", "core.*.use_cases"]
+
+[[tool.importlinter.contracts]]
+name = "Core does not import runtime packages"
+type = "forbidden"
+source_modules = ["core"]
+forbidden_modules = ["daemon", "gui"]

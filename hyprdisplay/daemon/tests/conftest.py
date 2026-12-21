@@ -2,15 +2,16 @@ from collections.abc import Callable
 
 import pytest
 
-from core import DisplayScale, Rotation
-from daemon.display.domain import (
+from core.display import (
     Display,
     DisplayDimensionSize,
     DisplayIdentity,
     DisplayMode,
+    DisplayScale,
     DisplaySettings,
     Position,
     RefreshRate,
+    Rotation,
 )
 
 

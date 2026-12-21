@@ -31,23 +31,45 @@ packages = ["src/daemon"]
 hyprdisplay-core = { path = "../core", editable = true }
 
 [tool.importlinter]
-root_package = "daemon"
+root_packages = ["core", "daemon"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Each domain module has adapter, application, and domain layers"
+name = "Only daemon startup wires adapters together"
 type = "layers"
-containers = ["daemon.display", "daemon.layout"]
-layers = ["adapters", "application", "domain"]
+containers = ["daemon"]
+layers = ["main", "ipc | display | layout | saved_layouts | settings", "json_files"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Domain layers do not import application or adapter layers"
-type = "forbidden"
-source_modules = ["daemon.*.domain"]
-forbidden_modules = ["daemon.*.application", "daemon.*.adapters"]
+name = "Hyprland commands and event handling stay independent"
+type = "layers"
+containers = ["daemon.display"]
+layers = ["events | hyprland"]
+exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Application layers do not import adapter layers"
+name = "The Layout and Saved Layouts adapters only contain file storage"
+type = "layers"
+containers = ["daemon.layout", "daemon.saved_layouts"]
+layers = ["files"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Daemon does not import the GUI"
 type = "forbidden"
-source_modules = ["daemon.*.application"]
-forbidden_modules = ["daemon.*.adapters"]
+source_modules = ["daemon"]
+forbidden_modules = ["gui"]
+
+[[tool.importlinter.contracts]]
+name = "Outbound adapters do not call use cases"
+type = "forbidden"
+source_modules = ["daemon.display.hyprland", "daemon.layout", "daemon.saved_layouts"]
+forbidden_modules = ["core.layout.use_cases", "core.saved_layouts.use_cases"]
+
+[[tool.importlinter.contracts]]
+name = "IPC translates through public models and use cases"
+type = "forbidden"
+source_modules = ["daemon.ipc"]
+forbidden_modules = ["core.*.model", "core.*.ports"]
+allow_indirect_imports = true

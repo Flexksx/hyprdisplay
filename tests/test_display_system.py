@@ -3,7 +3,7 @@ import socket
 import subprocess
 
 import pytest
-from conftest import MOCK_HYPRCTL, PREFERRED_WIDTH, DisplaySystem, monitor
+from conftest import DAEMON, MOCK_HYPRCTL, PREFERRED_WIDTH, DisplaySystem, monitor
 
 
 def test_mock_system_runs_without_daemon(mock_system: DisplaySystem) -> None:
@@ -136,3 +136,18 @@ def test_startup_saves_current_layout_for_connected_monitors(mock_system: Displa
         system.wait_for(lambda: system.monitors()[0].x == 300, "saved layout to be restored")
     finally:
         system.stop_daemon()
+
+
+def test_startup_logs_detected_monitors_when_the_remembered_file_cannot_be_read(
+    mock_system: DisplaySystem,
+) -> None:
+    mock_system.connect(monitor("DP-1", "1"))
+    directory = mock_system.config / "hyprdisplay"
+    directory.mkdir(parents=True)
+    (directory / "layouts.json").write_text("invalid JSON", encoding="utf-8")
+
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        mock_system.command(DAEMON)
+
+    assert "Detected monitors: DP-1" in error.value.stderr
+    assert "Invalid JSON" in error.value.stderr

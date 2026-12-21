@@ -1,10 +1,10 @@
 import pytest
-from hyprdisplay_core import DisplayScale
 
-from hyprdisplay_gui.layout_editor import LayoutModel, NotLoaded, Selected, Unselected
-from hyprdisplay_gui.layout_settings.controller import LayoutSettingsController
-from hyprdisplay_gui.output_settings.controller import OutputSettingsController
-from hyprdisplay_gui.outputs_canvas.controller import OutputsCanvasController
+from core import DisplayScale
+from gui.layout_editor import LayoutModel, NotLoaded, Selected, Unselected
+from gui.layout_settings.controller import LayoutSettingsController
+from gui.output_settings.controller import OutputSettingsController
+from gui.outputs_canvas.controller import OutputsCanvasController
 
 
 def display(connector: str, modes: list[str]) -> dict[str, object]:

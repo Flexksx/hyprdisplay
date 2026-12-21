@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from hyprdisplay_gui.settings import Settings
+from gui.settings import Settings
 
 
 def test_socket_and_timeout_can_be_configured(monkeypatch: pytest.MonkeyPatch) -> None:

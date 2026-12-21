@@ -2,9 +2,12 @@
 lint:
     rumdl check .
     alejandra --check .
-    @for project in hyprdisplay/* tools/mock-hyprland; do (cd "$project" && uv run ruff check . && uv run ruff format --check . && uv run ty check) || exit; done
+    uv run --project hyprdisplay/core ruff check .
+    uv run --project hyprdisplay/core ruff format --check .
+    cd hyprdisplay/core && uv run ty check --config-file ../../ty.toml src tests
+    cd hyprdisplay/daemon && uv run ty check --config-file ../../ty.toml src
+    cd hyprdisplay/gui && uv run ty check --config-file ../../ty.toml src tests
+    cd tools/mock-hyprland && uv run ty check --config-file ../../ty.toml src
+    uv run --project tools/mock-hyprland ty check --config-file ty.toml --python tools/mock-hyprland/.venv tests
     cd hyprdisplay/daemon && uv run lint-imports
     cd hyprdisplay/gui && uv run lint-imports
-    uv run --project tools/mock-hyprland ruff check --config tools/mock-hyprland/ruff.toml tests
-    uv run --project tools/mock-hyprland ruff format --check --config tools/mock-hyprland/ruff.toml tests
-    uv run --project tools/mock-hyprland ty check --python tools/mock-hyprland/.venv tests

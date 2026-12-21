@@ -1,0 +1,51 @@
+target-version = "py314"
+line-length = 100
+src = ["hyprdisplay/*/src", "tools/mock-hyprland/src"]
+
+[lint]
+preview = true
+explicit-preview-rules = true
+select = [
+    "A",
+    "ANN",
+    "ARG",
+    "B",
+    "C4",
+    "E",
+    "ERA",
+    "F",
+    "FBT001",
+    "FBT002",
+    "I",
+    "N",
+    "PERF",
+    "PLC",
+    "PLE",
+    "PLR0916",
+    "PLR1702",
+    "PLW",
+    "PTH",
+    "RET",
+    "RUF",
+    "S110",
+    "SIM",
+    "TID",
+    "UP",
+    "W",
+]
+
+[lint.flake8-bandit]
+check-typed-exception = true
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.pylint]
+max-bool-expr = 2
+max-nested-blocks = 3
+
+[lint.per-file-ignores]
+"**/tests/**/*.py" = ["ARG"]
+
+[format]
+docstring-code-format = true

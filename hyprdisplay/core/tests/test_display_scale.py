@@ -2,7 +2,7 @@ from math import inf, nan
 
 import pytest
 
-from hyprdisplay_core import DisplayScale
+from core import DisplayScale
 
 
 @pytest.mark.parametrize("value", [0, -1, inf, -inf, nan])

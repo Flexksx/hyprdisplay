@@ -28,7 +28,7 @@
       src = source ../hyprdisplay/core;
       build-system = [python.hatchling];
       nativeCheckInputs = [python.pytestCheckHook];
-      pythonImportsCheck = ["hyprdisplay_core"];
+      pythonImportsCheck = ["core"];
     };
     packages.daemon = python.buildPythonApplication {
       pname = "daemon";
@@ -38,7 +38,7 @@
       build-system = [python.hatchling];
       dependencies = [config.packages.core python.pydantic python.pydantic-settings];
       nativeCheckInputs = [python.pytestCheckHook];
-      pythonImportsCheck = ["hyprdisplay_daemon"];
+      pythonImportsCheck = ["daemon"];
       meta = {
         mainProgram = "hyprdisplay-daemon";
         platforms = pkgs.lib.platforms.linux;
@@ -54,7 +54,7 @@
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection];
       buildInputs = [pkgs.gtk4];
       nativeCheckInputs = [python.pytestCheckHook];
-      pythonImportsCheck = ["hyprdisplay_gui"];
+      pythonImportsCheck = ["gui"];
       postInstall = ''
         mkdir -p "$out/share/applications"
         cp ${desktop}/share/applications/*.desktop "$out/share/applications/"

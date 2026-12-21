@@ -1,10 +1,11 @@
 import json
 import socket
+from typing import Any
 
 from conftest import DisplaySystem, monitor
 
 
-def request(system: DisplaySystem, action: str, **values: object) -> dict:
+def request(system: DisplaySystem, action: str, **values: object) -> dict[str, Any]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(5)
         connection.connect(str(system.sockets / "hyprdisplay.sock"))

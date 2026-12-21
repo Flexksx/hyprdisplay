@@ -28,5 +28,5 @@ Import Linter checks the domain, application, and adapter boundaries as part of 
 Run the domain unit tests and show coverage with:
 
 ```sh
-just test daemon --cov=hyprdisplay_daemon.display.domain --cov=hyprdisplay_daemon.layout.domain --cov-report=term-missing
+just test daemon --cov=daemon.display.domain --cov=daemon.layout.domain --cov-report=term-missing
 ```

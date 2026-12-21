@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import IO
 
 import pytest
-from mock_hyprland.protocol import ListenerCount, Monitor
 from pydantic import TypeAdapter
+
+from mock_hyprland.protocol import ListenerCount, Monitor
 
 ROOT = Path(__file__).resolve().parents[1]
 MOCK = ROOT / "tools/mock-hyprland/.venv/bin/mock-hyprland"

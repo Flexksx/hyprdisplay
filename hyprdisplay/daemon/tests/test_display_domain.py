@@ -3,7 +3,7 @@ from math import inf, nan
 
 import pytest
 
-from hyprdisplay_daemon.display.domain import (
+from daemon.display.domain import (
     Display,
     DisplayDimensionSize,
     DisplayIdentity,

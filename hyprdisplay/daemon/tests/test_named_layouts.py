@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
-from hyprdisplay_daemon import ipc
-from hyprdisplay_daemon.display.domain import Display
-from hyprdisplay_daemon.layout.adapters import load_layout, named_layouts
-from hyprdisplay_daemon.layout.domain import Layout
+from daemon import ipc
+from daemon.display.domain import Display
+from daemon.layout.adapters import load_layout, named_layouts
+from daemon.layout.domain import Layout
 
 pytestmark = pytest.mark.usefixtures("layout_directory")
 

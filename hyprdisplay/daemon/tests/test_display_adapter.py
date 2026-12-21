@@ -3,8 +3,8 @@ from dataclasses import replace
 
 import pytest
 
-from hyprdisplay_daemon.display.adapters import apply_displays
-from hyprdisplay_daemon.display.domain import Display
+from daemon.display.adapters import apply_displays
+from daemon.display.domain import Display
 
 
 def test_lua_configuration_applies_monitors_and_checks_response(

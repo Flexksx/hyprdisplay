@@ -1,6 +1,6 @@
 import pytest
 
-from hyprdisplay_gui.outputs_canvas.snapping import snap_position
+from gui.outputs_canvas.snapping import snap_position
 
 
 @pytest.mark.parametrize(

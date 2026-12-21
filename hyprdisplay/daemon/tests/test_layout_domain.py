@@ -1,16 +1,16 @@
 from dataclasses import replace
 
 import pytest
-from hyprdisplay_core import DisplayScale, Rotation
 
-from hyprdisplay_daemon.display.domain import (
+from core import DisplayScale, Rotation
+from daemon.display.domain import (
     Display,
     DisplayDimensionSize,
     DisplayMode,
     Position,
     RefreshRate,
 )
-from hyprdisplay_daemon.layout.domain import Layout
+from daemon.layout.domain import Layout
 
 
 @pytest.mark.parametrize("mode_order", [(0, 1, 2), (2, 1, 0), (1, 0, 2)])

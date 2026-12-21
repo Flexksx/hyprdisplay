@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 from typing import cast
 
-from hyprdisplay_gui.layout_settings.view import LayoutSettingsView, NoLayouts, SavedLayouts
-from hyprdisplay_gui.window import Failure, Success, Window
+from gui.layout_settings.view import LayoutSettingsView, NoLayouts, SavedLayouts
+from gui.window import Failure, Success, Window
 
 
 def test_empty_error_is_failure() -> None:

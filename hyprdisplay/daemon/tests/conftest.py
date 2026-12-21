@@ -1,9 +1,9 @@
 from collections.abc import Callable
 
 import pytest
-from hyprdisplay_core import DisplayScale, Rotation
 
-from hyprdisplay_daemon.display.domain import (
+from core import DisplayScale, Rotation
+from daemon.display.domain import (
     Display,
     DisplayDimensionSize,
     DisplayIdentity,

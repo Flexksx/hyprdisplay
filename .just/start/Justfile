@@ -5,10 +5,10 @@ default:
     just --list --justfile {{source_file()}}
 
 daemon *FLAGS:
-    uv run --project apps/hyprdisplay-daemon hyprdisplay-daemon {{FLAGS}}
+    uv run --project hyprdisplay/daemon hyprdisplay-daemon {{FLAGS}}
 
 gui *FLAGS:
-    uv run --project apps/hyprdisplay-gui hyprdisplay-gui {{FLAGS}}
+    uv run --project hyprdisplay/gui hyprdisplay-gui {{FLAGS}}
 
 mock *FLAGS:
-    uv run --project apps/mock-hyprland mock-hyprland serve {{FLAGS}}
+    uv run --project tools/mock-hyprland mock-hyprland serve {{FLAGS}}

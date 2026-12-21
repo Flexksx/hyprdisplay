@@ -4,14 +4,16 @@ set working-directory := "../.."
 default:
     just --list --justfile {{source_file()}}
 
-all:
-    @for project in apps/*; do uv build --project "$project" || exit; done
+all: core daemon gui mock
+
+core:
+    uv build --project hyprdisplay/core
 
 daemon:
-    uv build --project apps/hyprdisplay-daemon
+    uv build --project hyprdisplay/daemon
 
 gui:
-    uv build --project apps/hyprdisplay-gui
+    uv build --project hyprdisplay/gui
 
 mock:
-    uv build --project apps/mock-hyprland
+    uv build --project tools/mock-hyprland

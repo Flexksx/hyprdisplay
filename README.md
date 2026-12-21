@@ -12,12 +12,15 @@ Enter the development shell with `nix develop`, then run `just sync`. In a Hyprl
 The app connects to the daemon through a local Unix socket. Both must use the same
 `HYPRDISPLAY_IPC_SOCKET` if the default is overridden.
 
+The packages live in `hyprdisplay/daemon`, `hyprdisplay/gui`, and `hyprdisplay/core`.
+The mock compositor lives in `tools/mock-hyprland`.
+
 Use `just` to list project tasks. `just test repo` runs the daemon and mock in separate processes
-with isolated sockets and configuration. `just test all` also runs the app tests.
+with isolated sockets and configuration. `just test all` also runs the package tests.
 
 ## Nix
 
-The flake provides `daemon` and `gui` packages, plus NixOS and Home Manager
+The flake provides `daemon`, `gui`, and `core` packages, plus NixOS and Home Manager
 modules. Import one module into your configuration and enable the service:
 
 ```nix

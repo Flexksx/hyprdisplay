@@ -1,5 +1,9 @@
 {self, ...}: {
-  perSystem = {pkgs, ...}: let
+  perSystem = {
+    config,
+    pkgs,
+    ...
+  }: let
     python = pkgs.python314Packages;
     source = path:
       pkgs.lib.fileset.toSource {
@@ -17,13 +21,22 @@
       categories = ["Settings" "HardwareSettings"];
     };
   in {
+    packages.core = python.buildPythonPackage {
+      pname = "hyprdisplay-core";
+      version = "0.1.0";
+      pyproject = true;
+      src = source ../hyprdisplay/core;
+      build-system = [python.hatchling];
+      nativeCheckInputs = [python.pytestCheckHook];
+      pythonImportsCheck = ["hyprdisplay_core"];
+    };
     packages.daemon = python.buildPythonApplication {
       pname = "daemon";
       version = "0.1.0";
       pyproject = true;
-      src = source ../apps/hyprdisplay-daemon;
+      src = source ../hyprdisplay/daemon;
       build-system = [python.hatchling];
-      dependencies = [python.pydantic python.pydantic-settings];
+      dependencies = [config.packages.core python.pydantic python.pydantic-settings];
       nativeCheckInputs = [python.pytestCheckHook];
       pythonImportsCheck = ["hyprdisplay_daemon"];
       meta = {
@@ -35,9 +48,9 @@
       pname = "gui";
       version = "0.1.0";
       pyproject = true;
-      src = source ../apps/hyprdisplay-gui;
+      src = source ../hyprdisplay/gui;
       build-system = [python.hatchling];
-      dependencies = [python.pygobject3 python.pycairo python.pydantic-settings self.packages.${pkgs.stdenv.hostPlatform.system}.daemon];
+      dependencies = [config.packages.core python.pygobject3 python.pycairo python.pydantic-settings];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection];
       buildInputs = [pkgs.gtk4];
       nativeCheckInputs = [python.pytestCheckHook];

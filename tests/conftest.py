@@ -13,9 +13,9 @@ from mock_hyprland.protocol import ListenerCount, Monitor
 from pydantic import TypeAdapter
 
 ROOT = Path(__file__).resolve().parents[1]
-MOCK = ROOT / "apps/mock-hyprland/.venv/bin/mock-hyprland"
-MOCK_HYPRCTL = ROOT / "apps/mock-hyprland/.venv/bin/mock-hyprland-hyprctl"
-DAEMON = ROOT / "apps/hyprdisplay-daemon/.venv/bin/hyprdisplay-daemon"
+MOCK = ROOT / "tools/mock-hyprland/.venv/bin/mock-hyprland"
+MOCK_HYPRCTL = ROOT / "tools/mock-hyprland/.venv/bin/mock-hyprland-hyprctl"
+DAEMON = ROOT / "hyprdisplay/daemon/.venv/bin/hyprdisplay-daemon"
 MONITORS = TypeAdapter(list[Monitor])
 
 

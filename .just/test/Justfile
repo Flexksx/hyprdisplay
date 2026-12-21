@@ -4,19 +4,20 @@ set working-directory := "../.."
 default:
     just --list --justfile {{source_file()}}
 
-all:
-    @for project in apps/*; do if test -d "$project/tests" && find "$project/tests" -name 'test_*.py' -print -quit | grep -q .; then (cd "$project" && uv run pytest) || exit; fi; done
-    just test repo
+all: core daemon gui mock repo
+
+core *FLAGS:
+    uv run --directory hyprdisplay/core pytest {{FLAGS}}
 
 daemon *FLAGS:
-    uv run --directory apps/hyprdisplay-daemon --with pytest pytest {{FLAGS}}
+    uv run --directory hyprdisplay/daemon pytest {{FLAGS}}
 
 gui *FLAGS:
-    uv run --directory apps/hyprdisplay-gui --with pytest pytest {{FLAGS}}
+    uv run --directory hyprdisplay/gui pytest {{FLAGS}}
 
 mock *FLAGS:
-    uv run --directory apps/mock-hyprland --with pytest pytest {{FLAGS}}
+    uv run --directory tools/mock-hyprland pytest {{FLAGS}}
 
 repo *FLAGS:
-    uv sync --project apps/hyprdisplay-daemon
-    uv run --project apps/mock-hyprland pytest tests {{FLAGS}}
+    uv sync --project hyprdisplay/daemon
+    uv run --project tools/mock-hyprland pytest tests {{FLAGS}}

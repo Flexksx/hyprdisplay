@@ -10,7 +10,7 @@ from gui.outputs_canvas.controller import OutputsCanvasController
 def display(connector: str, modes: list[str]) -> dict[str, object]:
     return {
         "connector": connector,
-        "identity": {"serial": connector},
+        "key": {"serial": connector},
         "available_modes": modes,
         "settings": {
             "mode": modes[0],
@@ -48,9 +48,9 @@ def test_load_matches_displays_and_modes_when_order_changes() -> None:
         ]
     )
     changes = editor.requested_displays()
-    assert [(item["connector"], item["mode"], item["enabled"]) for item in changes] == [
-        ("DP-1", "b", True),
-        ("DP-2", "d", False),
+    assert [(item["key"], item["mode"], item["enabled"]) for item in changes] == [
+        ({"serial": "DP-1"}, "b", True),
+        ({"serial": "DP-2"}, "d", False),
     ]
 
 

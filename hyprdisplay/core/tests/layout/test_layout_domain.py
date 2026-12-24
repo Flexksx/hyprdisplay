@@ -11,7 +11,7 @@ from core.display import (
     RefreshRate,
     Rotation,
 )
-from core.layout import Layout
+from core.layout import ConnectedDisplays, Layout, LayoutDisplay
 
 
 @pytest.mark.parametrize("mode_order", [(0, 1, 2), (2, 1, 0), (1, 0, 2)])
@@ -25,9 +25,9 @@ def test_connect_selects_highest_resolution_then_refresh_rate(
     modes = (fastest, display.settings.mode, high_resolution)
     display = replace(display, available_modes=tuple(modes[index] for index in mode_order))
 
-    layout = Layout(()).connect(display)
+    layout = ConnectedDisplays.from_displays(()).connect(display)
 
-    assert layout.identity == frozenset({display.identity})
+    assert layout.display_keys == frozenset({display.key})
     assert layout.displays[0].settings.mode == fastest
     assert layout.displays[0].settings.position == Position(0, 0)
 
@@ -56,7 +56,7 @@ def test_connect_places_display_after_rotated_scaled_displays(
             scale=DisplayScale(scale),
         ),
     )
-    layout = Layout((first,))
+    layout = ConnectedDisplays.from_displays((first,))
 
     updated = layout.connect(other_display)
 
@@ -66,18 +66,18 @@ def test_connect_places_display_after_rotated_scaled_displays(
     assert layout.displays == (first,)
 
 
-def test_connect_rejects_duplicate_identity_and_missing_modes(display: Display) -> None:
+def test_connect_rejects_duplicate_key_and_missing_modes(display: Display) -> None:
     with pytest.raises(ValueError, match="already in the layout"):
-        Layout((display,)).connect(display)
+        ConnectedDisplays.from_displays((display,)).connect(display)
     with pytest.raises(ValueError, match="no available modes"):
-        Layout(()).connect(replace(display, available_modes=()))
+        ConnectedDisplays.from_displays(()).connect(replace(display, available_modes=()))
 
 
 @pytest.mark.parametrize("position", [Position(-200, 300), Position(0, 0), Position(3000, -100)])
 def test_reposition_changes_only_the_selected_display_position(
     display: Display, other_display: Display, position: Position
 ) -> None:
-    layout = Layout((display, other_display))
+    layout = ConnectedDisplays.from_displays((display, other_display))
 
     updated = layout.reposition(other_display.connector, position)
 
@@ -89,25 +89,47 @@ def test_reposition_changes_only_the_selected_display_position(
 
 def test_reposition_rejects_unknown_connector(display: Display, other_display: Display) -> None:
     with pytest.raises(ValueError, match="Unknown display"):
-        Layout((display,)).reposition(other_display.connector, Position(100, 0))
+        ConnectedDisplays.from_displays((display,)).reposition(
+            other_display.connector, Position(100, 0)
+        )
 
 
-def test_layout_rejects_duplicate_display_identities(display: Display) -> None:
-    with pytest.raises(ValueError, match="duplicate identities"):
-        Layout.from_connected_displays((display, replace(display, connector="DP-2")))
+def test_connected_displays_reject_duplicate_keys(display: Display) -> None:
+    with pytest.raises(ValueError, match="duplicate keys"):
+        ConnectedDisplays.from_displays((display, replace(display, connector="DP-2")))
 
 
-def test_matches_displays_does_not_treat_a_legacy_duplicate_as_one_display(
-    display: Display,
+def test_layout_rejects_duplicate_display_keys(display: Display) -> None:
+    configuration = LayoutDisplay(display.key, display.settings, display.enabled)
+
+    with pytest.raises(ValueError, match="duplicate display keys"):
+        Layout((configuration, configuration))
+
+
+def test_layout_matches_live_monitors_by_key_regardless_of_order_and_connector(
+    display: Display, other_display: Display
 ) -> None:
-    connected = Layout.from_connected_displays((display,))
-    historical = Layout((display, replace(display, connector="DP-2")))
+    layout = Layout(
+        (
+            LayoutDisplay(display.key, replace(display.settings, position=Position(100, 0)), False),
+            LayoutDisplay(other_display.key, other_display.settings, True),
+        )
+    )
+    reconnected = replace(display, connector="DP-3")
+    current = ConnectedDisplays.from_displays((other_display, reconnected))
 
-    assert not connected.matches_displays(historical)
+    updated = current.with_layout(layout)
+
+    assert updated.displays == (
+        other_display,
+        replace(reconnected, settings=layout.displays[0].settings, enabled=False),
+    )
 
 
-def test_layout_for_application_rejects_all_disabled_displays(display: Display) -> None:
-    layout = Layout((replace(display, enabled=False),))
+def test_layout_rejects_a_mode_the_connected_display_does_not_support(display: Display) -> None:
+    unsupported = replace(display.settings.mode, refresh_rate=RefreshRate(165))
+    settings = replace(display.settings, mode=unsupported)
+    layout = Layout((LayoutDisplay(display.key, settings, True),))
 
-    with pytest.raises(ValueError, match="At least one monitor must remain enabled"):
-        layout.require_enabled_display()
+    with pytest.raises(ValueError, match="Invalid mode"):
+        ConnectedDisplays.from_displays((display,)).with_layout(layout)

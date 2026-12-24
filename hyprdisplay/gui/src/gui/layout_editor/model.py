@@ -123,8 +123,7 @@ class LayoutModel:
     def requested_displays(self) -> list[dict[str, object]]:
         return [
             {
-                "connector": draft.display["connector"],
-                "identity": draft.display["identity"],
+                "key": draft.display["key"],
                 "x": draft.change.x,
                 "y": draft.change.y,
                 "enabled": draft.change.enabled,

@@ -5,7 +5,7 @@ import pytest
 from core.display import (
     Display,
     DisplayDimensionSize,
-    DisplayIdentity,
+    DisplayKey,
     DisplayMode,
     DisplayScale,
     DisplaySettings,
@@ -20,7 +20,7 @@ def make_display() -> Callable[[str], Display]:
     def make(serial: str) -> Display:
         mode = DisplayMode(DisplayDimensionSize(1920), DisplayDimensionSize(1080), RefreshRate(60))
         return Display(
-            identity=DisplayIdentity("Acme", "Panel", serial),
+            key=DisplayKey("Acme", "Panel", serial),
             settings=DisplaySettings(mode, Position(0, 0), DisplayScale(1), Rotation.NORMAL),
             available_modes=(mode,),
             connector=serial,

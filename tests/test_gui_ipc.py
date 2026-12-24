@@ -2,6 +2,7 @@ import json
 import socket
 from typing import Any
 
+import pytest
 from conftest import DisplaySystem, monitor
 
 
@@ -23,20 +24,24 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
     display = state["displays"][0]
     first = [
         {
-            "connector": "DP-1",
-            "identity": display["identity"],
+            "key": display["key"],
             "x": 120,
             "y": -50,
             "mode": display["available_modes"][0],
+            "enabled": True,
+            "scale": {"value": 1.0},
+            "rotation": 0,
         }
     ]
     second = [
         {
-            "connector": "DP-1",
-            "identity": display["identity"],
+            "key": display["key"],
             "x": 500,
             "y": 0,
             "mode": display["available_modes"][1],
+            "enabled": True,
+            "scale": {"value": 1.0},
+            "rotation": 0,
         }
     ]
     assert request(system, "save", name="Desk", displays=first) == {"result": None}
@@ -59,11 +64,11 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
     assert request(system, "apply", displays=first) == {"result": None}
     actual = system.monitors()[0]
     assert (actual.x, actual.y, actual.width) == (120, -50, 1920)
-    assert "error" in request(
+    assert request(
         system,
         "apply",
-        displays=[first[0] | {"identity": {"make": "other", "model": "", "serial": ""}}],
-    )
+        displays=[first[0] | {"key": {"make": "other", "model": "", "serial": ""}}],
+    ) == {"error": "Connected displays have changed; refresh and try again"}
     assert "error" in request(system, "apply", displays=[])
     assert request(system, "delete", name="Desk") == {"result": ["Work"]}
     system.stop_daemon()
@@ -110,12 +115,13 @@ def test_apply_disable_and_reload_layout(display_system: DisplaySystem) -> None:
     displays = request(system, "state")["result"]["displays"]
     changes = [
         {
-            "connector": d["connector"],
-            "identity": d["identity"],
+            "key": d["key"],
             "mode": d["settings"]["mode"],
             "x": d["settings"]["position"]["x"],
             "y": d["settings"]["position"]["y"],
             "enabled": d["connector"] == "DP-1",
+            "scale": d["settings"]["scale"],
+            "rotation": d["settings"]["rotation"],
         }
         for d in displays
     ]
@@ -131,14 +137,18 @@ def test_apply_disable_and_reload_layout(display_system: DisplaySystem) -> None:
     assert not system.monitors()[1].disabled
     loaded = request(system, "load", name="One screen")["result"]
     assert [item["enabled"] for item in loaded] == [True, False]
-    identities = {item["connector"]: item["identity"] for item in displays}
-    restored = [item | {"identity": identities[item["connector"]]} for item in loaded]
+    display_keys = {item["connector"]: item["key"] for item in displays}
+    restored = [
+        {key: value for key, value in item.items() if key != "connector"}
+        | {"key": display_keys[item["connector"]]}
+        for item in loaded
+    ]
     assert request(system, "apply", displays=restored) == {"result": None}
     assert system.monitors()[1].disabled
     for item in changes:
         item["enabled"] = False
-    assert "error" in request(system, "apply", displays=changes)
-    assert not system.monitors()[0].disabled
+    assert request(system, "apply", displays=changes) == {"result": None}
+    assert [item.disabled for item in system.monitors()] == [True, True]
 
 
 def test_apply_and_restore_scale_and_rotation(display_system: DisplaySystem) -> None:
@@ -147,8 +157,7 @@ def test_apply_and_restore_scale_and_rotation(display_system: DisplaySystem) -> 
     system.wait_for(lambda: system.monitors()[0].width == 2560, "monitor layout")
     display = request(system, "state")["result"]["displays"][0]
     change = {
-        "connector": display["connector"],
-        "identity": display["identity"],
+        "key": display["key"],
         "mode": display["available_modes"][0],
         "x": 0,
         "y": 0,
@@ -163,3 +172,28 @@ def test_apply_and_restore_scale_and_rotation(display_system: DisplaySystem) -> 
     saved = request(system, "load", name="Portrait")["result"][0]
     assert saved["scale"] == {"value": 1.5}
     assert saved["rotation"] == 90
+
+
+@pytest.mark.parametrize("field", ["enabled", "scale", "rotation"])
+def test_apply_rejects_incomplete_display_settings(
+    display_system: DisplaySystem, field: str
+) -> None:
+    system = display_system
+    system.connect(monitor("DP-1", "one"))
+    system.wait_for(lambda: system.monitors()[0].width == 2560, "monitor layout")
+    display = request(system, "state")["result"]["displays"][0]
+    change = {
+        "key": display["key"],
+        "mode": display["settings"]["mode"],
+        "x": 120,
+        "y": 0,
+        "enabled": True,
+        "scale": {"value": 1.0},
+        "rotation": 0,
+    }
+    del change[field]
+
+    response = request(system, "apply", displays=[change])
+
+    assert f"0.{field}\n  Field required" in response.get("error", "")
+    assert system.monitors()[0].x == 0

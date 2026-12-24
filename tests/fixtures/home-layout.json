@@ -2,7 +2,8 @@
   {
     "displays": [
       {
-        "identity": {"make": "Acme", "model": "Panel", "serial": "hdmi"},
+        "key": {"make": "Acme", "model": "Panel", "serial": "hdmi"},
+        "enabled": true,
         "settings": {
           "mode": {"width": {"value": 2560}, "height": {"value": 1440}, "refresh_rate": {"hertz": 143.97}},
           "position": {"x": 0, "y": 0},
@@ -11,7 +12,8 @@
         }
       },
       {
-        "identity": {"make": "Acme", "model": "Panel", "serial": "displayport"},
+        "key": {"make": "Acme", "model": "Panel", "serial": "displayport"},
+        "enabled": true,
         "settings": {
           "mode": {"width": {"value": 2560}, "height": {"value": 1440}, "refresh_rate": {"hertz": 155.0}},
           "position": {"x": 1440, "y": 0},

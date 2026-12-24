@@ -1,39 +1,38 @@
-from core.display import DisplayChange
-from core.layout import Layout
+from core.layout import ConnectedDisplays, Layout
 from core.saved_layouts.model import NamedLayout
-from core.saved_layouts.ports import ReadConnectedLayout, ReadNamedLayouts, WriteNamedLayouts
+from core.saved_layouts.ports import ReadConnectedDisplays, ReadNamedLayouts, WriteNamedLayouts
 
 
-def names_for(current: Layout, *, read_named: ReadNamedLayouts) -> tuple[str, ...]:
+def names_for(current: ConnectedDisplays, *, read_named: ReadNamedLayouts) -> tuple[str, ...]:
     return _names_for(current, read_named())
 
 
 def save(
     name: str,
-    changes: tuple[DisplayChange, ...],
+    layout: Layout,
     *,
-    connected: ReadConnectedLayout,
+    connected: ReadConnectedDisplays,
     read_named: ReadNamedLayouts,
     write_named: WriteNamedLayouts,
 ) -> None:
-    layout = connected().with_changes(changes)
+    connected().with_layout(layout)
     named = NamedLayout.capture(name, layout)
-    others = [item for item in read_named() if not item.matches(named.name, layout)]
+    others = [item for item in read_named() if not item.matches(named.name, layout.display_keys)]
     write_named([*others, named])
 
 
 def load(
-    name: str | None, *, connected: ReadConnectedLayout, read_named: ReadNamedLayouts
-) -> Layout:
+    name: str | None, *, connected: ReadConnectedDisplays, read_named: ReadNamedLayouts
+) -> ConnectedDisplays:
     current = connected()
     saved = _find(current, name, read_named())
-    return saved.preview_for(current)
+    return current.with_layout(saved.layout)
 
 
 def delete(
     name: str | None,
     *,
-    connected: ReadConnectedLayout,
+    connected: ReadConnectedDisplays,
     read_named: ReadNamedLayouts,
     write_named: WriteNamedLayouts,
 ) -> tuple[str, ...]:
@@ -44,12 +43,14 @@ def delete(
     return _names_for(current, layouts)
 
 
-def _names_for(current: Layout, layouts: list[NamedLayout]) -> tuple[str, ...]:
-    return tuple(sorted(item.name for item in layouts if current.matches_displays(item.layout)))
+def _names_for(current: ConnectedDisplays, layouts: list[NamedLayout]) -> tuple[str, ...]:
+    display_keys = current.display_keys
+    return tuple(sorted(item.name for item in layouts if item.layout.display_keys == display_keys))
 
 
-def _find(current: Layout, name: str | None, layouts: list[NamedLayout]) -> NamedLayout:
+def _find(current: ConnectedDisplays, name: str | None, layouts: list[NamedLayout]) -> NamedLayout:
+    display_keys = current.display_keys
     for item in layouts:
-        if item.matches(name, current):
+        if item.matches(name, display_keys):
             return item
     raise ValueError("Unknown layout for connected displays")

@@ -3,34 +3,36 @@ import json
 import logging
 import socketserver
 import threading
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Protocol, cast, override
+from typing import Protocol, assert_never, cast, override
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from core.display import (
     Display,
-    DisplayChange,
-    DisplayIdentity,
+    DisplayKey,
     DisplayMode,
     DisplayScale,
+    DisplaySettings,
     Position,
     Rotation,
+    UnsupportedDisplayMode,
 )
-from core.layout import Layout
+from core.layout import ConnectedDisplays, ConnectedDisplaysChanged, Layout, LayoutDisplay
+from core.layout.use_cases import ApplyLayoutOutcome, LayoutApplied
 
 
 class ReadLayoutState(Protocol):
-    def __call__(self) -> Layout: ...
+    def __call__(self) -> ConnectedDisplays: ...
 
 
 class ListLayoutNames(Protocol):
-    def __call__(self, current: Layout, /) -> tuple[str, ...]: ...
+    def __call__(self, current: ConnectedDisplays, /) -> tuple[str, ...]: ...
 
 
 class LoadNamedLayout(Protocol):
-    def __call__(self, name: str | None, /) -> Layout: ...
+    def __call__(self, name: str | None, /) -> ConnectedDisplays: ...
 
 
 class DeleteNamedLayout(Protocol):
@@ -38,41 +40,46 @@ class DeleteNamedLayout(Protocol):
 
 
 class ApplyLayout(Protocol):
-    def __call__(self, changes: tuple[DisplayChange, ...], /) -> None: ...
+    def __call__(self, layout: Layout, /) -> ApplyLayoutOutcome: ...
 
 
 class SaveNamedLayout(Protocol):
-    def __call__(self, name: str, changes: tuple[DisplayChange, ...], /) -> None: ...
+    def __call__(self, name: str, layout: Layout, /) -> None: ...
 
 
 class DispatchRequest(Protocol):
     def __call__(self, request: dict[str, object], /) -> object: ...
 
 
-class DisplayChangePayload(BaseModel):
+@dataclass(frozen=True, slots=True)
+class _RequestRejected:
+    message: str
+
+
+class LayoutDisplayPayload(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    connector: str
     x: int
     y: int
-    identity: DisplayIdentity
+    key: DisplayKey
     mode: DisplayMode
-    enabled: bool = True
-    scale: DisplayScale | None = None
-    rotation: Rotation | None = None
+    enabled: bool
+    scale: DisplayScale
+    rotation: Rotation
 
-    def to_change(self) -> DisplayChange:
-        return DisplayChange(
-            connector=self.connector,
-            identity=self.identity,
-            mode=self.mode,
-            position=Position(self.x, self.y),
+    def to_layout_display(self) -> LayoutDisplay:
+        return LayoutDisplay(
+            key=self.key,
+            settings=DisplaySettings(
+                mode=self.mode,
+                position=Position(self.x, self.y),
+                scale=self.scale,
+                rotation=self.rotation,
+            ),
             enabled=self.enabled,
-            scale=self.scale,
-            rotation=self.rotation,
         )
 
 
-CHANGES = TypeAdapter(list[DisplayChangePayload])
+LAYOUT_DISPLAYS = TypeAdapter(list[LayoutDisplayPayload])
 DISPLAYS = TypeAdapter(tuple[Display, ...])
 
 
@@ -87,6 +94,19 @@ def _preview_display(display: Display) -> dict[str, object]:
         "scale": asdict(settings.scale),
         "rotation": settings.rotation.value,
     }
+
+
+def _apply_layout_request(layout: Layout, apply_layout: ApplyLayout) -> _RequestRejected | None:
+    outcome = apply_layout(layout)
+    match outcome:
+        case LayoutApplied():
+            logging.info("Applied layout for %s monitors", len(layout.displays))
+            return None
+        case ConnectedDisplaysChanged():
+            return _RequestRejected("Connected displays have changed; refresh and try again")
+        case UnsupportedDisplayMode(connector):
+            return _RequestRejected(f"Invalid mode for {connector}")
+    assert_never(outcome)
 
 
 def dispatch(
@@ -115,14 +135,12 @@ def dispatch(
         logging.info("Deleted layout: %s", name)
         return list(names)
     if action in ("apply", "save"):
-        payload = CHANGES.validate_json(json.dumps(request.get("displays")))
-        changes = tuple(item.to_change() for item in payload)
+        payload = LAYOUT_DISPLAYS.validate_json(json.dumps(request.get("displays")))
+        layout = Layout(tuple(item.to_layout_display() for item in payload))
         if action == "apply":
-            apply_layout(changes)
-            logging.info("Applied layout for %s monitors", len(changes))
-        else:
-            save_named(name or "", changes)
-            logging.info("Saved layout: %s", (name or "").strip())
+            return _apply_layout_request(layout, apply_layout)
+        save_named(name or "", layout)
+        logging.info("Saved layout: %s", (name or "").strip())
         return None
     raise ValueError("Unknown action")
 
@@ -141,7 +159,11 @@ class Handler(socketserver.StreamRequestHandler):
             server = cast("Server", self.server)
             with server.lock:
                 result = server.dispatch(request)
-            response = {"result": result}
+            response = (
+                {"error": result.message}
+                if isinstance(result, _RequestRejected)
+                else {"result": result}
+            )
         except Exception as error:
             logging.exception("GUI request failed")
             response = {"error": str(error)}

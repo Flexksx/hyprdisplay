@@ -2,8 +2,10 @@
 
 This repository uses the project-bootstrap template. Run project tasks through `just`.
 `hyprdisplay/core` owns display rules and use cases. It depends only on the Python standard library.
-Its slices are Display for individual monitors, Layout for live placement and remembered settings,
-and Saved Layouts for user-named snapshots. Saved Layouts depends on Layout; Layout depends on Display.
+Its slices are Display for live monitors and their capabilities, Layout for placement and settings
+keyed by display key, and Saved Layouts for user-named profiles. Saved Layouts depends on
+Layout; Layout depends on Display. Display keeps its model in `core/display/domain` and its use cases
+and hardware ports in `core/display/application`. Layouts do not store connectors or available modes.
 `hyprdisplay/daemon` runs the use cases and provides the Hyprland, file, and socket adapters.
 `hyprdisplay/gui` is the Python GTK application.
 The GUI uses core scale and rotation types and sends layout requests to the daemon over its socket.

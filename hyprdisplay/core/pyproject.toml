@@ -25,10 +25,24 @@ layers = ["saved_layouts", "layout", "display"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Display contains only its model"
+name = "Display application depends on its domain"
 type = "layers"
 containers = ["core.display"]
-layers = ["model"]
+layers = ["application", "domain"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Display use cases depend on ports"
+type = "layers"
+containers = ["core.display.application"]
+layers = ["use_cases", "ports"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Display depends on its value objects"
+type = "layers"
+containers = ["core.display.domain"]
+layers = ["display_configuration", "display", "display_settings", "resolution | refresh_rate"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -42,7 +56,7 @@ exhaustive = true
 name = "Core models do not depend on ports or use cases across slices"
 type = "forbidden"
 source_modules = ["core.*.model"]
-forbidden_modules = ["core.*.ports", "core.*.use_cases"]
+forbidden_modules = ["core.*.ports", "core.*.use_cases", "core.display.application"]
 
 [[tool.importlinter.contracts]]
 name = "Core does not import runtime packages"

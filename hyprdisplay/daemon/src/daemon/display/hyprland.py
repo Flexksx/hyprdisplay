@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from core.display import (
     Display,
     DisplayDimensionSize,
-    DisplayIdentity,
+    DisplayKey,
     DisplayMode,
     DisplayScale,
     DisplaySettings,
@@ -77,7 +77,7 @@ def display_from_monitor(monitor: HyprlandMonitor) -> Display:
         connector=monitor.name,
         enabled=not monitor.disabled,
         available_modes=modes,
-        identity=DisplayIdentity(make=monitor.make, model=monitor.model, serial=monitor.serial),
+        key=DisplayKey(make=monitor.make, model=monitor.model, serial=monitor.serial),
         settings=DisplaySettings(
             mode=current,
             position=Position(x=monitor.x, y=monitor.y),

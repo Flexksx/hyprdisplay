@@ -1,11 +1,11 @@
 from typing import Protocol
 
-from core.layout import Layout
+from core.layout import ConnectedDisplays
 from core.saved_layouts.model import NamedLayout
 
 
-class ReadConnectedLayout(Protocol):
-    def __call__(self) -> Layout: ...
+class ReadConnectedDisplays(Protocol):
+    def __call__(self) -> ConnectedDisplays: ...
 
 
 class ReadNamedLayouts(Protocol):

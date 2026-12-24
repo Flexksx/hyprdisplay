@@ -65,7 +65,11 @@ forbidden_modules = ["gui"]
 name = "Outbound adapters do not call use cases"
 type = "forbidden"
 source_modules = ["daemon.display.hyprland", "daemon.layout", "daemon.saved_layouts"]
-forbidden_modules = ["core.layout.use_cases", "core.saved_layouts.use_cases"]
+forbidden_modules = [
+    "core.display.application.use_cases",
+    "core.layout.use_cases",
+    "core.saved_layouts.use_cases",
+]
 
 [[tool.importlinter.contracts]]
 name = "IPC translates through public models and use cases"

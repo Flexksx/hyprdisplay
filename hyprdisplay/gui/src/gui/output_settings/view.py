@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 
 import gi
 
@@ -8,31 +9,23 @@ from gi.repository import Gtk  # noqa: E402  # ty: ignore[missing-module-member]
 from gui.output_settings.controller import ROTATIONS, OutputSettingsController  # noqa: E402
 
 
+@Gtk.Template(filename=str(Path(__file__).with_suffix(".ui")))
 class OutputSettingsView(Gtk.Box):
+    __gtype_name__ = "HyprdisplayOutputSettings"
+
+    title: Gtk.Label = Gtk.Template.Child()
+    mode: Gtk.DropDown = Gtk.Template.Child()
+    enabled: Gtk.CheckButton = Gtk.Template.Child()
+    scale: Gtk.SpinButton = Gtk.Template.Child()
+    rotation: Gtk.DropDown = Gtk.Template.Child()
+
     def __init__(self, controller: OutputSettingsController, changed: Callable[[], None]) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        super().__init__()
         self.controller = controller
         self.changed = changed
-        self.title = Gtk.Label(label="No display selected", xalign=0)
-        self.title.add_css_class("heading")
-        self.append(self.title)
-        self.append(Gtk.Label(label="Resolution and refresh rate", xalign=0))
-        self.mode = Gtk.DropDown(model=Gtk.StringList.new(["No display selected"]))
-        self.mode.connect("notify::selected", self.mode_changed)
-        self.append(self.mode)
-        self.enabled = Gtk.CheckButton(label="Display enabled")
-        self.enabled.connect("toggled", self.enabled_changed)
-        self.append(self.enabled)
-        self.append(Gtk.Label(label="Scale", xalign=0))
-        self.scale = Gtk.SpinButton.new_with_range(0.1, 10, 0.05)
-        self.scale.set_digits(2)
-        self.scale.connect("value-changed", self.scale_changed)
-        self.append(self.scale)
-        self.append(Gtk.Label(label="Rotation", xalign=0))
-        self.rotation = Gtk.DropDown(model=Gtk.StringList.new(["0°", "90°", "180°", "270°"]))
+        rotation_labels = [f"{rotation.value}°" for rotation in ROTATIONS]
+        self.rotation.set_model(Gtk.StringList.new(rotation_labels))
         self.rotation.connect("notify::selected", self.rotation_changed)
-        self.append(self.rotation)
-        self.set_sensitive(False)
 
     def show_output(self, index: int | None) -> None:
         self.set_sensitive(index is not None)
@@ -53,6 +46,7 @@ class OutputSettingsView(Gtk.Box):
         self.scale.set_value(change.scale.value)
         self.rotation.set_selected(ROTATIONS.index(change.rotation))
 
+    @Gtk.Template.Callback()
     def mode_changed(self, *_: object) -> None:
         index = self.controller.model.selected
         if index is not None and self.mode.get_selected() < len(
@@ -61,12 +55,14 @@ class OutputSettingsView(Gtk.Box):
             self.controller.select_mode(index, self.mode.get_selected())
             self.changed()
 
+    @Gtk.Template.Callback()
     def enabled_changed(self, *_: object) -> None:
         index = self.controller.model.selected
         if index is not None:
             self.controller.set_enabled(index, enabled=self.enabled.get_active())
             self.changed()
 
+    @Gtk.Template.Callback()
     def scale_changed(self, *_: object) -> None:
         index = self.controller.model.selected
         if index is not None:

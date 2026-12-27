@@ -5,8 +5,8 @@ import threading
 from functools import partial
 
 from core.display import Position
-from core.layout import use_cases as live_layouts
-from core.layout.use_cases import StartupAction
+from core.layout.application import use_cases as live_layouts
+from core.layout.application.use_cases import StartupAction
 from core.saved_layouts import use_cases as saved_layouts
 from daemon.display.events import listen
 from daemon.display.hyprland import apply_displays, apply_event_layout, load_displays

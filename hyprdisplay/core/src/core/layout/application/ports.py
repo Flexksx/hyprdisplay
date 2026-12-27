@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from core.layout.model import Layout
+from core.layout.domain.layout import Layout
 
 
 class ReadRememberedLayouts(Protocol):

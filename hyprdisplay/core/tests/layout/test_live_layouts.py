@@ -4,7 +4,7 @@ import pytest
 
 from core.display import Display, Position, RefreshRate, UnsupportedDisplayMode
 from core.layout import ConnectedDisplays, ConnectedDisplaysChanged, Layout, LayoutDisplay
-from core.layout.use_cases import LayoutApplied, apply, reposition
+from core.layout.application.use_cases import LayoutApplied, apply, reposition
 
 
 @dataclass

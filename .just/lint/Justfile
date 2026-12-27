@@ -1,5 +1,5 @@
 # Lint and type-check
-lint:
+lint: gui-blueprints
     rumdl check .
     alejandra --check .
     uv run --project hyprdisplay/core ruff check .

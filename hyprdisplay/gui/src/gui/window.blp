@@ -1,0 +1,104 @@
+using Gtk 4.0;
+
+template $HyprdisplayWindow : Gtk.ApplicationWindow {
+  title: "Hyprdisplay";
+  default-width: 1050;
+  default-height: 680;
+
+  Gtk.Box {
+    orientation: vertical;
+    spacing: 12;
+    margin-top: 18;
+    margin-bottom: 18;
+    margin-start: 18;
+    margin-end: 18;
+
+    Gtk.Box {
+      spacing: 12;
+
+      Gtk.Label {
+        label: "Displays";
+        xalign: 0;
+        hexpand: true;
+        styles ["title-2"]
+      }
+
+      Gtk.Button refresh_button {
+        label: "Refresh";
+        tooltip-text: "Discard changes and reload connected displays";
+        clicked => $refresh();
+      }
+    }
+
+    Gtk.Box {
+      spacing: 18;
+      vexpand: true;
+
+      Gtk.Box {
+        orientation: vertical;
+        spacing: 8;
+        hexpand: true;
+
+        Gtk.Label {
+          label: "Arrangement";
+          xalign: 0;
+          styles ["heading"]
+        }
+
+        Gtk.Label {
+          label: "Select a display to edit it. Drag to rearrange.";
+          xalign: 0;
+          wrap: true;
+          styles ["dim-label"]
+        }
+
+        Gtk.Frame canvas_frame {
+          vexpand: true;
+        }
+      }
+
+      Gtk.ScrolledWindow {
+        hscrollbar-policy: never;
+        vexpand: true;
+
+        Gtk.Box {
+          orientation: vertical;
+          spacing: 16;
+          width-request: 280;
+
+          Gtk.Label {
+            label: "Selected display";
+            xalign: 0;
+            styles ["heading"]
+          }
+
+          Gtk.Box output_slot {
+            orientation: vertical;
+          }
+
+          Gtk.Separator {}
+
+          Gtk.Box layout_slot {
+            orientation: vertical;
+          }
+        }
+      }
+    }
+
+    Gtk.Box {
+      spacing: 12;
+
+      Gtk.Label message {
+        xalign: 0;
+        wrap: true;
+        hexpand: true;
+      }
+
+      Gtk.Button apply_button {
+        label: "Apply changes";
+        clicked => $apply();
+        styles ["suggested-action"]
+      }
+    }
+  }
+}

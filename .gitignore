@@ -31,6 +31,7 @@ htmlcov/
 build/
 !/.just/build/
 dist/
+hyprdisplay/gui/src/gui/**/*.ui
 *.egg-info/
 .eggs/
 

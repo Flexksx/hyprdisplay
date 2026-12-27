@@ -8,6 +8,7 @@ daemon *FLAGS:
     uv run --project hyprdisplay/daemon hyprdisplay-daemon {{FLAGS}}
 
 gui *FLAGS:
+    just gui-blueprints
     uv run --project hyprdisplay/gui hyprdisplay-gui {{FLAGS}}
 
 mock *FLAGS:

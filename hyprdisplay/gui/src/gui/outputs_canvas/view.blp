@@ -1,0 +1,14 @@
+using Gtk 4.0;
+
+template $HyprdisplayLayoutCanvas : Gtk.DrawingArea {
+  hexpand: true;
+  vexpand: true;
+  content-width: 360;
+  content-height: 300;
+
+  Gtk.GestureDrag drag_gesture {
+    drag-begin => $drag_begin();
+    drag-update => $drag_update();
+    drag-end => $drag_end();
+  }
+}

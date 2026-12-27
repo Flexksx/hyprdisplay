@@ -1,6 +1,7 @@
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import gi
@@ -28,20 +29,18 @@ class Dragging:
     viewport: tuple[float, float, float]
 
 
+@Gtk.Template(filename=str(Path(__file__).with_suffix(".ui")))
 class LayoutCanvas(Gtk.DrawingArea):
+    __gtype_name__ = "HyprdisplayLayoutCanvas"
+
     def __init__(
         self, controller: OutputsCanvasController, select_display: Callable[[int], None]
     ) -> None:
-        super().__init__(hexpand=True, vexpand=True, content_width=360, content_height=300)
+        super().__init__()
         self.controller = controller
         self.select_display = select_display
         self.drag: Idle | Dragging = Idle()
         self.set_draw_func(self.draw)
-        drag = Gtk.GestureDrag()
-        drag.connect("drag-begin", self.drag_begin)
-        drag.connect("drag-update", self.drag_update)
-        drag.connect("drag-end", self.drag_end)
-        self.add_controller(drag)
 
     def rectangles(
         self, width: int, height: int
@@ -97,6 +96,7 @@ class LayoutCanvas(Gtk.DrawingArea):
             connector = self.controller.model.drafts[index].display["connector"]
             context.show_text(connector if enabled else f"{connector} (disabled)")
 
+    @Gtk.Template.Callback()
     def drag_begin(self, _: object, x: float, y: float) -> None:
         rectangles, factor = self.rectangles(self.get_width(), self.get_height())
         self.drag = Idle()
@@ -115,6 +115,7 @@ class LayoutCanvas(Gtk.DrawingArea):
                 )
                 break
 
+    @Gtk.Template.Callback()
     def drag_update(self, _: object, dx: float, dy: float) -> None:
         drag = self.drag
         if isinstance(drag, Dragging) and self.controller.model.selected == drag.index:
@@ -139,6 +140,7 @@ class LayoutCanvas(Gtk.DrawingArea):
             self.controller.move(selected, *position)
             self.queue_draw()
 
+    @Gtk.Template.Callback()
     def drag_end(self, *_: object) -> None:
         self.drag = Idle()
         self.queue_draw()

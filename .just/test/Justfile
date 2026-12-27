@@ -13,6 +13,7 @@ daemon *FLAGS:
     uv run --directory hyprdisplay/daemon pytest {{FLAGS}}
 
 gui *FLAGS:
+    just gui-blueprints
     uv run --directory hyprdisplay/gui pytest {{FLAGS}}
 
 mock *FLAGS:

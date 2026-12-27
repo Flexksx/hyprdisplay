@@ -25,16 +25,16 @@ layers = ["saved_layouts", "layout", "display"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Display application depends on its domain"
+name = "Display and Layout applications depend on their domains"
 type = "layers"
-containers = ["core.display"]
+containers = ["core.display", "core.layout"]
 layers = ["application", "domain"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Display use cases depend on ports"
+name = "Display and Layout use cases depend on ports"
 type = "layers"
-containers = ["core.display.application"]
+containers = ["core.display.application", "core.layout.application"]
 layers = ["use_cases", "ports"]
 exhaustive = true
 
@@ -46,17 +46,24 @@ layers = ["display_configuration", "display", "display_settings", "resolution | 
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Use cases depend on ports and models within each slice"
+name = "Connected displays depend on the layout model"
 type = "layers"
-containers = ["core.layout", "core.saved_layouts"]
+containers = ["core.layout.domain"]
+layers = ["connected_displays", "layout"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Saved Layouts use cases depend on ports and model"
+type = "layers"
+containers = ["core.saved_layouts"]
 layers = ["use_cases", "ports", "model"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Core models do not depend on ports or use cases across slices"
+name = "Core domains do not depend on application layers"
 type = "forbidden"
-source_modules = ["core.*.model"]
-forbidden_modules = ["core.*.ports", "core.*.use_cases", "core.display.application"]
+source_modules = ["core.*.domain", "core.saved_layouts.model"]
+forbidden_modules = ["core.*.application", "core.saved_layouts.ports", "core.saved_layouts.use_cases"]
 
 [[tool.importlinter.contracts]]
 name = "Core does not import runtime packages"

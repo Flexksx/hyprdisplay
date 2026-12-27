@@ -20,7 +20,7 @@ from core.display import (
     UnsupportedDisplayMode,
 )
 from core.layout import ConnectedDisplays, ConnectedDisplaysChanged, Layout, LayoutDisplay
-from core.layout.use_cases import ApplyLayoutOutcome, LayoutApplied
+from core.layout.application.use_cases import ApplyLayoutOutcome, LayoutApplied
 
 
 class ReadLayoutState(Protocol):

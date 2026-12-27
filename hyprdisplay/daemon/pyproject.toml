@@ -67,7 +67,7 @@ type = "forbidden"
 source_modules = ["daemon.display.hyprland", "daemon.layout", "daemon.saved_layouts"]
 forbidden_modules = [
     "core.display.application.use_cases",
-    "core.layout.use_cases",
+    "core.layout.application.use_cases",
     "core.saved_layouts.use_cases",
 ]
 
@@ -75,5 +75,5 @@ forbidden_modules = [
 name = "IPC translates through public models and use cases"
 type = "forbidden"
 source_modules = ["daemon.ipc"]
-forbidden_modules = ["core.*.model", "core.*.ports"]
+forbidden_modules = ["core.*.domain", "core.*.application.ports", "core.*.model", "core.*.ports"]
 allow_indirect_imports = true

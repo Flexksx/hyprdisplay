@@ -1,0 +1,56 @@
+using Gtk 4.0;
+
+template $HyprdisplayOutputSettings : Gtk.Box {
+  orientation: vertical;
+  spacing: 8;
+  sensitive: false;
+
+  Gtk.Label title {
+    label: "No display selected";
+    xalign: 0;
+    styles ["heading"]
+  }
+
+  Gtk.Label {
+    label: "Resolution and refresh rate";
+    xalign: 0;
+  }
+
+  Gtk.DropDown mode {
+    model: Gtk.StringList {
+      strings ["No display selected"]
+    };
+    notify::selected => $mode_changed();
+  }
+
+  Gtk.CheckButton enabled {
+    label: "Display enabled";
+    toggled => $enabled_changed();
+  }
+
+  Gtk.Label {
+    label: "Scale";
+    xalign: 0;
+  }
+
+  Gtk.SpinButton scale {
+    digits: 2;
+    numeric: true;
+    climb-rate: 0.05;
+    adjustment: Gtk.Adjustment {
+      lower: 0.1;
+      upper: 10;
+      step-increment: 0.05;
+      page-increment: 0.5;
+      value: 0.1;
+    };
+    value-changed => $scale_changed();
+  }
+
+  Gtk.Label {
+    label: "Rotation";
+    xalign: 0;
+  }
+
+  Gtk.DropDown rotation {}
+}

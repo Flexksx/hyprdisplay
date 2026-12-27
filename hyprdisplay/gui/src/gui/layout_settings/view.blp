@@ -1,0 +1,53 @@
+using Gtk 4.0;
+
+template $HyprdisplayLayoutSettings : Gtk.Box {
+  orientation: vertical;
+  spacing: 8;
+
+  Gtk.Label {
+    label: "Named layouts";
+    xalign: 0;
+    styles ["heading"]
+  }
+
+  Gtk.DropDown layouts {
+    hexpand: true;
+    visible: false;
+  }
+
+  Gtk.Box layout_actions {
+    spacing: 8;
+    visible: false;
+
+    Gtk.Button load_button {
+      label: "Load";
+      hexpand: true;
+      clicked => $load_selected();
+    }
+
+    Gtk.Button delete_button {
+      label: "Delete";
+      hexpand: true;
+      clicked => $delete_selected();
+    }
+  }
+
+  Gtk.Expander {
+    label: "Add named layout";
+
+    Gtk.Box {
+      orientation: vertical;
+      spacing: 8;
+
+      Gtk.Entry name {
+        placeholder-text: "Layout name";
+        hexpand: true;
+      }
+
+      Gtk.Button save_button {
+        label: "Save named layout";
+        clicked => $save_named();
+      }
+    }
+  }
+}

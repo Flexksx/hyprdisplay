@@ -3,7 +3,7 @@
 The GUI displays and edits layouts through the daemon's local socket. The daemon owns display
 rules, applying settings, and persistence.
 
-The GUI depends on the daemon package for its display domain types. The GUI is grouped by
+The GUI reuses display domain types from the core package. The GUI is grouped by
 user-facing capability:
 
 - `outputs_canvas` draws monitors and handles selection and dragging.
@@ -23,6 +23,18 @@ in seconds; it defaults to 5.
 Run `just test gui` for the GUI tests. `just lint` runs import-linter contracts alongside
 the other checks. The contracts keep GTK and IPC out of the shared model and controllers, keep IPC
 out of views, and prevent feature slices from importing one another.
+
+## Blueprint
+
+The `.blp` files beside the Python views define widget layout, static properties, styles, and
+signal bindings. GTK loads the compiled templates through PyGObject. Python supplies live data,
+handles interactions and daemon requests, and draws the monitor arrangement.
+
+The Nix development shell provides `blueprint-compiler`. `just start gui` and `just test gui`
+recompile the templates before running. `just build gui` and `nix build .#gui` compile them into
+the Python wheel. The installed GUI does not need the compiler. Edit the `.blp` sources, not the
+generated `.ui` files. Run `xvfb-run -a env GDK_BACKEND=x11 just test gui` to exercise the GTK
+interaction test without a graphical session.
 
 ## UI states
 

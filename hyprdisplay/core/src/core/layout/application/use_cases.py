@@ -4,8 +4,9 @@ from enum import Enum, auto
 from core.display import Display, Position, UnsupportedDisplayMode
 from core.display.application.ports import ApplyDisplays, LoadDisplays
 from core.display.application.use_cases import list_connected_displays
-from core.layout.model import ConnectedDisplays, ConnectedDisplaysChanged, Layout
-from core.layout.ports import ReadRememberedLayouts, WriteRememberedLayouts
+from core.layout.application.ports import ReadRememberedLayouts, WriteRememberedLayouts
+from core.layout.domain.connected_displays import ConnectedDisplays, ConnectedDisplaysChanged
+from core.layout.domain.layout import Layout
 
 
 class StartupAction(Enum):

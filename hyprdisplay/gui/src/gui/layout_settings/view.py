@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import gi
 
@@ -21,45 +22,41 @@ class SavedLayouts:
             raise ValueError("Saved layouts must not be empty")
 
 
+@Gtk.Template(filename=str(Path(__file__).with_suffix(".ui")))
 class LayoutSettingsView(Gtk.Box):
+    __gtype_name__ = "HyprdisplayLayoutSettings"
+
+    layouts: Gtk.DropDown = Gtk.Template.Child()
+    layout_actions: Gtk.Box = Gtk.Template.Child()
+    name: Gtk.Entry = Gtk.Template.Child()
+
     def __init__(
         self,
         load: Callable[[str], None],
         save: Callable[[str], None],
         delete: Callable[[str], None],
     ) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        title = Gtk.Label(label="Named layouts", xalign=0)
-        title.add_css_class("heading")
-        self.append(title)
+        super().__init__()
         self.layout_state: NoLayouts | SavedLayouts = NoLayouts()
-        self.layouts = Gtk.DropDown(model=Gtk.StringList.new(["No saved layouts"]), hexpand=True)
-        self.append(self.layouts)
-        row = Gtk.Box(spacing=8)
-        self.load_button = Gtk.Button(label="Load")
-        self.load_button.set_hexpand(True)
-        self.load_button.connect("clicked", lambda _: self.use_selected(load))
-        row.append(self.load_button)
-        self.delete_button = Gtk.Button(label="Delete")
-        self.delete_button.set_hexpand(True)
-        self.delete_button.connect("clicked", lambda _: self.use_selected(delete))
-        row.append(self.delete_button)
-        self.append(row)
-        self.layout_actions = row
-        add_layout = Gtk.Expander(label="Add named layout")
-        form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        self.name = Gtk.Entry(placeholder_text="Layout name", hexpand=True)
-        form.append(self.name)
-        button = Gtk.Button(label="Save named layout")
-        button.connect("clicked", lambda _: save(self.name.get_text()))
-        form.append(button)
-        add_layout.set_child(form)
-        self.append(add_layout)
-        self.set_layouts([])
+        self.load = load
+        self.save = save
+        self.delete = delete
+
+    @Gtk.Template.Callback()
+    def load_selected(self, _: Gtk.Button) -> None:
+        self.use_selected(self.load)
+
+    @Gtk.Template.Callback()
+    def delete_selected(self, _: Gtk.Button) -> None:
+        self.use_selected(self.delete)
+
+    @Gtk.Template.Callback()
+    def save_named(self, _: Gtk.Button) -> None:
+        self.save(self.name.get_text())
 
     def set_layouts(self, layouts: list[str]) -> None:
         self.layout_state = SavedLayouts(tuple(layouts)) if layouts else NoLayouts()
-        self.layouts.set_model(Gtk.StringList.new(layouts or ["No saved layouts"]))
+        self.layouts.set_model(Gtk.StringList.new(layouts))
         self.layouts.set_visible(bool(layouts))
         self.layout_actions.set_visible(bool(layouts))
 

@@ -5,14 +5,15 @@
     ...
   }: let
     python = pkgs.python314Packages;
-    source = path:
+    source = path: extraFiles:
       pkgs.lib.fileset.toSource {
         root = path;
-        fileset = pkgs.lib.fileset.unions [
-          (path + /pyproject.toml)
-          (path + /src)
-          (path + /tests)
-        ];
+        fileset = pkgs.lib.fileset.unions ([
+            (path + /pyproject.toml)
+            (path + /src)
+            (path + /tests)
+          ]
+          ++ extraFiles);
       };
     desktop = pkgs.makeDesktopItem {
       name = "hyprdisplay-gui";
@@ -25,7 +26,7 @@
       pname = "hyprdisplay-core";
       version = "0.1.0";
       pyproject = true;
-      src = source ../hyprdisplay/core;
+      src = source ../hyprdisplay/core [];
       build-system = [python.hatchling];
       nativeCheckInputs = [python.pytestCheckHook];
       pythonImportsCheck = ["core"];
@@ -34,7 +35,7 @@
       pname = "daemon";
       version = "0.1.0";
       pyproject = true;
-      src = source ../hyprdisplay/daemon;
+      src = source ../hyprdisplay/daemon [];
       build-system = [python.hatchling];
       dependencies = [config.packages.core python.pydantic python.pydantic-settings];
       nativeCheckInputs = [python.pytestCheckHook];
@@ -48,13 +49,16 @@
       pname = "gui";
       version = "0.1.0";
       pyproject = true;
-      src = source ../hyprdisplay/gui;
+      src = source ../hyprdisplay/gui [
+        ../hyprdisplay/gui/compile-blueprints.sh
+        ../hyprdisplay/gui/hatch_build.py
+      ];
       build-system = [python.hatchling];
       dependencies = [config.packages.core python.pygobject3 python.pycairo python.pydantic-settings];
-      nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection];
+      nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection pkgs.blueprint-compiler];
       buildInputs = [pkgs.gtk4];
       nativeCheckInputs = [python.pytestCheckHook];
-      pythonImportsCheck = ["gui"];
+      pythonImportsCheck = ["gui.main"];
       postInstall = ''
         mkdir -p "$out/share/applications"
         cp ${desktop}/share/applications/*.desktop "$out/share/applications/"

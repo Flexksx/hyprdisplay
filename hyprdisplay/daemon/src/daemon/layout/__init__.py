@@ -1,3 +1,3 @@
-from daemon.layout.files import RememberedLayoutFile
+from daemon.layout.files import NamedLayoutFile, RememberedLayoutFile
 
-__all__ = ["RememberedLayoutFile"]
+__all__ = ["NamedLayoutFile", "RememberedLayoutFile"]

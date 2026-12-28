@@ -3,7 +3,7 @@ name = "daemon"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
-    "hyprdisplay-core",
+    "hyprdisplay-core-model",
     "pydantic>=2",
     "pydantic-settings>=2.12",
 ]
@@ -28,31 +28,31 @@ build-backend = "hatchling.build"
 packages = ["src/daemon"]
 
 [tool.uv.sources]
-hyprdisplay-core = { path = "../core", editable = true }
+hyprdisplay-core-model = { path = "../core-model", editable = true }
 
 [tool.importlinter]
-root_packages = ["core", "daemon"]
+root_packages = ["core_model", "daemon"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Only daemon startup wires adapters together"
 type = "layers"
 containers = ["daemon"]
-layers = ["main", "ipc | display | layout | saved_layouts | settings", "json_files"]
+layers = ["main", "ipc | hyprland | layout | settings", "json_files", "application"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "Hyprland commands and event handling stay independent"
 type = "layers"
-containers = ["daemon.display"]
-layers = ["events | hyprland"]
+containers = ["daemon.hyprland"]
+layers = ["events | commands"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "The Layout and Saved Layouts adapters only contain file storage"
+name = "Layout file storage depends on its file format"
 type = "layers"
-containers = ["daemon.layout", "daemon.saved_layouts"]
-layers = ["files"]
+containers = ["daemon.layout"]
+layers = ["files", "format"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -64,16 +64,35 @@ forbidden_modules = ["gui"]
 [[tool.importlinter.contracts]]
 name = "Outbound adapters do not call use cases"
 type = "forbidden"
-source_modules = ["daemon.display.hyprland", "daemon.layout", "daemon.saved_layouts"]
+source_modules = ["daemon.hyprland.commands", "daemon.layout"]
 forbidden_modules = [
-    "core.display.application.use_cases",
-    "core.layout.application.use_cases",
-    "core.saved_layouts.use_cases",
+    "daemon.application.display.use_cases",
+    "daemon.application.layout.use_cases",
 ]
 
 [[tool.importlinter.contracts]]
-name = "IPC translates through public models and use cases"
+name = "Inbound adapters translate through public models and use cases"
 type = "forbidden"
-source_modules = ["daemon.ipc"]
-forbidden_modules = ["core.*.domain", "core.*.application.ports", "core.*.model", "core.*.ports"]
+source_modules = ["daemon.ipc", "daemon.hyprland.events"]
+forbidden_modules = ["core_model.*.*", "daemon.application.*.ports"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Layout application can use the Display ports"
+type = "layers"
+containers = ["daemon.application"]
+layers = ["layout", "display"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Use cases depend on ports"
+type = "layers"
+containers = ["daemon.application.display", "daemon.application.layout"]
+layers = ["use_cases", "ports"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Application stays independent of runtime libraries"
+type = "forbidden"
+source_modules = ["daemon.application"]
+forbidden_modules = ["pydantic", "pydantic_settings", "gui"]

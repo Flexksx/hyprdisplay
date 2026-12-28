@@ -1,6 +1,6 @@
 import pytest
 
-from core import DisplayScale
+from core_model import DisplayScale
 from gui.layout_editor import LayoutModel, NotLoaded, Selected, Unselected
 from gui.layout_settings.controller import LayoutSettingsController
 from gui.output_settings.controller import OutputSettingsController

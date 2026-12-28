@@ -111,7 +111,7 @@ name = "daemon"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "hyprdisplay-core" },
+    { name = "hyprdisplay-core-model" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
@@ -127,7 +127,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "hyprdisplay-core", editable = "../core" },
+    { name = "hyprdisplay-core-model", editable = "../core-model" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pydantic-settings", specifier = ">=2.12" },
 ]
@@ -196,9 +196,9 @@ wheels = [
 ]
 
 [[package]]
-name = "hyprdisplay-core"
+name = "hyprdisplay-core-model"
 version = "0.1.0"
-source = { editable = "../core" }
+source = { editable = "../core-model" }
 
 [package.metadata]
 

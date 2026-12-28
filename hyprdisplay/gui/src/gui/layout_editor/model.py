@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from core import DisplayScale, Rotation
+from core_model import DisplayScale, Rotation
 
 
 @dataclass

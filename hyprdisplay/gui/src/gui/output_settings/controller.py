@@ -1,4 +1,4 @@
-from core import DisplayScale, Rotation
+from core_model import DisplayScale, Rotation
 from gui.layout_editor import LayoutModel
 
 ROTATIONS = tuple(Rotation)

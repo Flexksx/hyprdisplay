@@ -1,10 +1,9 @@
 import json
 from pathlib import Path
 
-from core.display import Display
-from core.layout import ConnectedDisplays
-from core.saved_layouts import NamedLayout
-from daemon.saved_layouts import NamedLayoutFile
+from core_model.display import Display
+from core_model.layout import CustomLayoutKey, Layout
+from daemon.layout import NamedLayoutFile
 
 
 def test_named_layout_file_writes_only_key_and_configuration(
@@ -12,7 +11,7 @@ def test_named_layout_file_writes_only_key_and_configuration(
 ) -> None:
     path = tmp_path / "named-layouts.json"
     files = NamedLayoutFile(path)
-    named = NamedLayout("Desk", ConnectedDisplays.from_displays((display,)).capture_layout())
+    named = Layout.capture(CustomLayoutKey("Desk"), (display,))
 
     files.write([named])
 
@@ -22,7 +21,7 @@ def test_named_layout_file_writes_only_key_and_configuration(
 
 def test_named_layout_file_round_trips_unicode(tmp_path: Path, display: Display) -> None:
     file = NamedLayoutFile(tmp_path / "named-layouts.json")
-    named = NamedLayout("Écran", ConnectedDisplays.from_displays((display,)).capture_layout())
+    named = Layout.capture(CustomLayoutKey("Écran"), (display,))
 
     file.write([named])
 

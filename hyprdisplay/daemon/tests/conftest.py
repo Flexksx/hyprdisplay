@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pytest
 
-from core.display import (
+from core_model.display import (
     Display,
     DisplayDimensionSize,
     DisplayKey,

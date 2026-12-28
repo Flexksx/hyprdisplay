@@ -88,7 +88,7 @@ name = "gui"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "hyprdisplay-core" },
+    { name = "hyprdisplay-core-model" },
     { name = "pycairo" },
     { name = "pydantic-settings" },
     { name = "pygobject" },
@@ -104,7 +104,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "hyprdisplay-core", editable = "../core" },
+    { name = "hyprdisplay-core-model", editable = "../core-model" },
     { name = "pycairo", specifier = ">=1.27" },
     { name = "pydantic-settings", specifier = ">=2.12" },
     { name = "pygobject", specifier = ">=3.50" },
@@ -119,9 +119,9 @@ dev = [
 ]
 
 [[package]]
-name = "hyprdisplay-core"
+name = "hyprdisplay-core-model"
 version = "0.1.0"
-source = { editable = "../core" }
+source = { editable = "../core-model" }
 
 [package.metadata]
 

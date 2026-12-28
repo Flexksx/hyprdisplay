@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from core.display import Display
-from core.layout import Layout, LayoutDisplay
+from core_model.display import Display
+from core_model.layout import DefaultLayoutKey, Layout
 from daemon.layout import RememberedLayoutFile
 
 
@@ -9,7 +9,7 @@ def test_remembered_layout_file_preserves_disabled_display_settings(
     tmp_path: Path, display: Display
 ) -> None:
     file = RememberedLayoutFile(tmp_path / "layouts.json")
-    layout = Layout((LayoutDisplay(display.key, display.settings, False),))
+    layout = Layout.capture(DefaultLayoutKey.KEY, (display.disable(),))
 
     file.write([layout])
 

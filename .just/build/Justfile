@@ -7,7 +7,7 @@ default:
 all: core daemon gui mock
 
 core:
-    uv build --project hyprdisplay/core
+    uv build --project hyprdisplay/core-model
 
 daemon:
     uv build --project hyprdisplay/daemon

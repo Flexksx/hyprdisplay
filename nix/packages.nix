@@ -22,14 +22,14 @@
       categories = ["Settings" "HardwareSettings"];
     };
   in {
-    packages.core = python.buildPythonPackage {
-      pname = "hyprdisplay-core";
+    packages.core-model = python.buildPythonPackage {
+      pname = "hyprdisplay-core-model";
       version = "0.1.0";
       pyproject = true;
-      src = source ../hyprdisplay/core [];
+      src = source ../hyprdisplay/core-model [];
       build-system = [python.hatchling];
       nativeCheckInputs = [python.pytestCheckHook];
-      pythonImportsCheck = ["core"];
+      pythonImportsCheck = ["core_model"];
     };
     packages.daemon = python.buildPythonApplication {
       pname = "daemon";
@@ -37,7 +37,7 @@
       pyproject = true;
       src = source ../hyprdisplay/daemon [];
       build-system = [python.hatchling];
-      dependencies = [config.packages.core python.pydantic python.pydantic-settings];
+      dependencies = [config.packages.core-model python.pydantic python.pydantic-settings];
       nativeCheckInputs = [python.pytestCheckHook];
       pythonImportsCheck = ["daemon"];
       meta = {
@@ -54,7 +54,7 @@
         ../hyprdisplay/gui/hatch_build.py
       ];
       build-system = [python.hatchling];
-      dependencies = [config.packages.core python.pygobject3 python.pycairo python.pydantic-settings];
+      dependencies = [config.packages.core-model python.pygobject3 python.pycairo python.pydantic-settings];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection pkgs.blueprint-compiler];
       buildInputs = [pkgs.gtk4];
       nativeCheckInputs = [python.pytestCheckHook];

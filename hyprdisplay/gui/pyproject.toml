@@ -6,7 +6,7 @@ dependencies = [
     "pygobject>=3.50",
     "pycairo>=1.27",
     "pydantic-settings>=2.12",
-    "hyprdisplay-core",
+    "hyprdisplay-core-model",
 ]
 
 [project.scripts]
@@ -34,7 +34,7 @@ exclude = ["*.ui"]
 testpaths = ["tests"]
 
 [tool.importlinter]
-root_packages = ["core", "gui"]
+root_packages = ["core_model", "gui"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -77,12 +77,6 @@ source_modules = ["gui"]
 forbidden_modules = ["daemon"]
 
 [[tool.importlinter.contracts]]
-name = "GUI can reuse core models but does not run core use cases"
-type = "forbidden"
-source_modules = ["gui"]
-forbidden_modules = ["core.*.application", "core.saved_layouts.ports", "core.saved_layouts.use_cases"]
-
-[[tool.importlinter.contracts]]
 name = "Shared layout state does not depend on features, GTK or IPC"
 type = "forbidden"
 source_modules = ["gui.layout_editor"]
@@ -107,4 +101,4 @@ source_modules = ["gui.daemon_client", "gui.settings"]
 forbidden_modules = ["gi", "gui.layout_editor", "gui.outputs_canvas", "gui.output_settings", "gui.layout_settings", "gui.window", "gui.main"]
 
 [tool.uv.sources]
-hyprdisplay-core = { path = "../core", editable = true }
+hyprdisplay-core-model = { path = "../core-model", editable = true }

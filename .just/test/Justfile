@@ -7,7 +7,7 @@ default:
 all: core daemon gui mock repo
 
 core *FLAGS:
-    uv run --directory hyprdisplay/core pytest {{FLAGS}}
+    uv run --directory hyprdisplay/core-model pytest {{FLAGS}}
 
 daemon *FLAGS:
     uv run --directory hyprdisplay/daemon pytest {{FLAGS}}

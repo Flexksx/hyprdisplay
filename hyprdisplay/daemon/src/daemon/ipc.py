@@ -9,7 +9,7 @@ from typing import Protocol, assert_never, cast, override
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from core.display import (
+from core_model.display import (
     Display,
     DisplayKey,
     DisplayMode,
@@ -19,32 +19,32 @@ from core.display import (
     Rotation,
     UnsupportedDisplayMode,
 )
-from core.layout import ConnectedDisplays, ConnectedDisplaysChanged, Layout, LayoutDisplay
-from core.layout.application.use_cases import ApplyLayoutOutcome, LayoutApplied
+from core_model.layout import ConnectedDisplaysChanged, CustomLayoutKey, DefaultLayoutKey, Layout
+from daemon.application.layout.use_cases import ApplyLayoutOutcome, LayoutApplied
 
 
 class ReadLayoutState(Protocol):
-    def __call__(self) -> ConnectedDisplays: ...
+    def __call__(self) -> tuple[Display, ...]: ...
 
 
 class ListLayoutNames(Protocol):
-    def __call__(self, current: ConnectedDisplays, /) -> tuple[str, ...]: ...
+    def __call__(self, current: tuple[Display, ...], /) -> tuple[str, ...]: ...
 
 
 class LoadNamedLayout(Protocol):
-    def __call__(self, name: str | None, /) -> ConnectedDisplays: ...
+    def __call__(self, key: CustomLayoutKey, /) -> tuple[Display, ...]: ...
 
 
 class DeleteNamedLayout(Protocol):
-    def __call__(self, name: str | None, /) -> tuple[str, ...]: ...
+    def __call__(self, key: CustomLayoutKey, /) -> tuple[str, ...]: ...
 
 
 class ApplyLayout(Protocol):
-    def __call__(self, layout: Layout, /) -> ApplyLayoutOutcome: ...
+    def __call__(self, layout: Layout[DefaultLayoutKey], /) -> ApplyLayoutOutcome: ...
 
 
 class SaveNamedLayout(Protocol):
-    def __call__(self, name: str, layout: Layout, /) -> None: ...
+    def __call__(self, layout: Layout[CustomLayoutKey], /) -> None: ...
 
 
 class DispatchRequest(Protocol):
@@ -56,7 +56,7 @@ class _RequestRejected:
     message: str
 
 
-class LayoutDisplayPayload(BaseModel):
+class MonitorPlacementPayload(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     x: int
     y: int
@@ -66,21 +66,32 @@ class LayoutDisplayPayload(BaseModel):
     scale: DisplayScale
     rotation: Rotation
 
-    def to_layout_display(self) -> LayoutDisplay:
-        return LayoutDisplay(
-            key=self.key,
-            settings=DisplaySettings(
+    def to_layout_entry(self) -> tuple[DisplayKey, DisplaySettings]:
+        return (
+            self.key,
+            DisplaySettings(
                 mode=self.mode,
                 position=Position(self.x, self.y),
                 scale=self.scale,
                 rotation=self.rotation,
+                enabled=self.enabled,
             ),
-            enabled=self.enabled,
         )
 
 
-LAYOUT_DISPLAYS = TypeAdapter(list[LayoutDisplayPayload])
-DISPLAYS = TypeAdapter(tuple[Display, ...])
+MONITOR_PLACEMENTS = TypeAdapter(list[MonitorPlacementPayload])
+
+
+def _display_state(display: Display) -> dict[str, object]:
+    settings = asdict(display.settings)
+    enabled = settings.pop("enabled")
+    return {
+        "key": asdict(display.key),
+        "settings": settings,
+        "available_modes": [asdict(mode) for mode in display.available_modes],
+        "connector": display.connector,
+        "enabled": enabled,
+    }
 
 
 def _preview_display(display: Display) -> dict[str, object]:
@@ -90,13 +101,15 @@ def _preview_display(display: Display) -> dict[str, object]:
         "x": settings.position.x,
         "y": settings.position.y,
         "mode": asdict(settings.mode),
-        "enabled": display.enabled,
+        "enabled": settings.enabled,
         "scale": asdict(settings.scale),
         "rotation": settings.rotation.value,
     }
 
 
-def _apply_layout_request(layout: Layout, apply_layout: ApplyLayout) -> _RequestRejected | None:
+def _apply_layout_request(
+    layout: Layout[DefaultLayoutKey], apply_layout: ApplyLayout
+) -> _RequestRejected | None:
     outcome = apply_layout(layout)
     match outcome:
         case LayoutApplied():
@@ -123,24 +136,25 @@ def dispatch(
     raw_name = request.get("name")
     name = raw_name if isinstance(raw_name, str) else None
     if action == "state":
-        layout = read_state()
+        displays = read_state()
         return {
-            "displays": DISPLAYS.dump_python(layout.displays, mode="json"),
-            "layouts": list(names_for(layout)),
+            "displays": [_display_state(display) for display in displays],
+            "layouts": list(names_for(displays)),
         }
     if action == "load":
-        return [_preview_display(display) for display in load_named(name).displays]
+        return [_preview_display(display) for display in load_named(CustomLayoutKey(name or ""))]
     if action == "delete":
-        names = delete_named(name)
+        names = delete_named(CustomLayoutKey(name or ""))
         logging.info("Deleted layout: %s", name)
         return list(names)
     if action in ("apply", "save"):
-        payload = LAYOUT_DISPLAYS.validate_json(json.dumps(request.get("displays")))
-        layout = Layout(tuple(item.to_layout_display() for item in payload))
+        payload = MONITOR_PLACEMENTS.validate_json(json.dumps(request.get("displays")))
+        entries = (item.to_layout_entry() for item in payload)
         if action == "apply":
-            return _apply_layout_request(layout, apply_layout)
-        save_named(name or "", layout)
-        logging.info("Saved layout: %s", (name or "").strip())
+            return _apply_layout_request(Layout(DefaultLayoutKey.KEY, entries), apply_layout)
+        key = CustomLayoutKey(name or "")
+        save_named(Layout(key, entries))
+        logging.info("Saved layout: %s", key.name)
         return None
     raise ValueError("Unknown action")
 

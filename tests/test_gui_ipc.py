@@ -104,6 +104,34 @@ def test_current_refresh_rate_matches_rounded_mode(mock_system: DisplaySystem) -
         system.stop_daemon()
 
 
+def test_reconnect_restores_the_default_instead_of_a_named_profile(
+    display_system: DisplaySystem,
+) -> None:
+    system = display_system
+    system.connect(monitor("DP-1", "one"))
+    system.wait_for(lambda: system.monitors()[0].width == 2560, "first monitor layout")
+    system.reposition("DP-1", 300, 120)
+    display = request(system, "state")["result"]["displays"][0]
+    profile = {
+        "key": display["key"],
+        "x": 900,
+        "y": 0,
+        "mode": display["settings"]["mode"],
+        "enabled": True,
+        "scale": {"value": 1.0},
+        "rotation": 0,
+    }
+    assert request(system, "save", name="Gaming", displays=[profile]) == {"result": None}
+    system.disconnect("DP-1")
+
+    system.connect(monitor("DP-3", "one"))
+
+    system.wait_for(
+        lambda: (system.monitors()[0].x, system.monitors()[0].y) == (300, 120),
+        "default layout restored on the new connector",
+    )
+
+
 def test_apply_disable_and_reload_layout(display_system: DisplaySystem) -> None:
     system = display_system
     system.connect(monitor("DP-1", "one"))

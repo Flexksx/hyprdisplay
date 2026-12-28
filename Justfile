@@ -11,7 +11,7 @@ default:
 
 # Install Python dependencies
 sync:
-    @for project in hyprdisplay/core hyprdisplay/daemon hyprdisplay/gui tools/mock-hyprland; do uv sync --project "$project" || exit; done
+    @for project in hyprdisplay/core-model hyprdisplay/daemon hyprdisplay/gui tools/mock-hyprland; do uv sync --project "$project" || exit; done
 
 [private]
 gui-blueprints:

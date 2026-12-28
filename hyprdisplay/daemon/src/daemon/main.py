@@ -20,6 +20,11 @@ def main() -> None:
     reposition.add_argument("y", type=int)
     args = parser.parse_args()
     settings = Settings()
+    logging.basicConfig(
+        level=settings.log_level,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    logging.debug("hyprctl=%s, layout file=%s", settings.hyprctl, settings.layout_path)
     if args.command == "reposition":
         layouts.reposition(
             args.connector,
@@ -28,7 +33,6 @@ def main() -> None:
             layout_path=settings.layout_path,
         )
         return
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     lock = threading.RLock()
     session = layouts.ProfileSession()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:

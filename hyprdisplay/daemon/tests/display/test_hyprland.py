@@ -3,7 +3,8 @@ import subprocess
 
 import pytest
 
-from core_model.display import Display
+from core_model.display import Display, DisplaySetup
+from daemon.displays import hyprland
 from daemon.displays.hyprland import apply_displays, read_display_setup
 
 
@@ -43,9 +44,11 @@ def test_lua_configuration_applies_monitors_and_checks_response(
         return subprocess.CompletedProcess(args, 0, "ok\n", "")
 
     monkeypatch.setattr(subprocess, "run", run)
+    observed = DisplaySetup((display.disable(), other_display))
+    monkeypatch.setattr(hyprland, "read_display_setup", lambda _executable: observed)
     apply_displays((display.disable(), other_display), executable="hyprctl")
     assert calls[0][1:] == ["eval", "return 1"]
-    assert 'output = "second"' in calls[1][2]
+    assert 'output = "second", disabled = false' in calls[1][2]
     assert 'output = "first", disabled = true' in calls[2][2]
 
     def rejected(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -55,3 +58,19 @@ def test_lua_configuration_applies_monitors_and_checks_response(
     monkeypatch.setattr(subprocess, "run", rejected)
     with pytest.raises(RuntimeError, match="invalid monitor rule"):
         apply_displays((display,), executable="hyprctl")
+
+
+def test_apply_warns_when_hyprland_acknowledges_but_leaves_monitor_disabled(
+    display: Display, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, "ok\n", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(
+        hyprland, "read_display_setup", lambda _executable: DisplaySetup((display.disable(),))
+    )
+
+    apply_displays((display,), executable="hyprctl")
+
+    assert f"{display.connector}: requested enabled, Hyprland reports disabled" in caplog.text

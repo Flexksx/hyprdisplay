@@ -47,13 +47,24 @@ def test_profiles_switch_without_replacing_the_default_and_reset_on_reconnect_or
     state = request(system, "state")["result"]
     assert state["active_profile"] == "Gaming"
     assert {d.name: d.disabled for d in system.monitors()} == {"DP-1": False, "DP-2": True}
+    edited = [
+        placement | {"x": 120} if placement["enabled"] else placement for placement in profile
+    ]
+    assert request(system, "apply_named", name="Gaming", displays=edited) == {"result": None}
+    assert request(system, "state")["result"]["active_profile"] == "Gaming"
+    assert next(m for m in system.monitors() if m.name == "DP-1").x == 120
     assert request(system, "activate", name=None, keys=keys) == {"result": None}
+    assert request(system, "apply_named", name="Gaming", displays=edited) == {
+        "error": "The active profile has changed; refresh and try again"
+    }
+    assert next(m for m in system.monitors() if m.name == "DP-1").x == 0
     assert sorted((d.name, d.width, d.disabled) for d in system.monitors()) == [
         ("DP-1", 1920, False),
         ("DP-2", 1920, False),
     ]
 
     assert request(system, "activate", name="Gaming", keys=keys) == {"result": None}
+    assert next(m for m in system.monitors() if m.name == "DP-1").x == 120
     system.disconnect("DP-2")
     system.wait_for(
         lambda: request(system, "state")["result"]["active_profile"] is None,

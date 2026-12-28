@@ -125,8 +125,9 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
         spacing: 8;
         hexpand: true;
 
-        Gtk.Label {
-          label: "Arrangement";
+        Gtk.Label editing_layout {
+          label: "No layout to edit";
+          ellipsize: end;
           xalign: 0;
           styles ["heading"]
         }
@@ -155,9 +156,8 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
 
       Gtk.Button apply_button {
         clicked => $apply();
-        tooltip-text: "Apply this arrangement and save it as the default";
+        sensitive: false;
         styles ["suggested-action"]
-        accessibility { label: "Save as Default"; }
 
         Gtk.Box {
           spacing: 6;
@@ -166,8 +166,8 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
             icon-name: "object-select-symbolic";
           }
 
-          Gtk.Label {
-            label: "Save as Default";
+          Gtk.Label apply_label {
+            label: "Apply changes";
           }
         }
       }

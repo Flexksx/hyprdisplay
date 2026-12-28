@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,7 @@ class Settings(BaseSettings):
         default_factory=lambda: Path(os.environ["XDG_RUNTIME_DIR"]) / "hyprdisplay.sock"
     )
     hyprctl: str = "hyprctl"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     layout_path: Path = Field(
         default_factory=lambda: (
             Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))

@@ -40,6 +40,7 @@ class MonitorPlacementPayload(BaseModel):
 class Action(StrEnum):
     STATE = "state"
     APPLY = "apply"
+    APPLY_NAMED = "apply_named"
     SAVE = "save"
     LOAD = "load"
     ACTIVATE = "activate"
@@ -52,6 +53,12 @@ class StateRequest(BaseModel):
 
 class ApplyRequest(BaseModel):
     action: Literal[Action.APPLY]
+    displays: list[MonitorPlacementPayload]
+
+
+class ApplyNamedRequest(BaseModel):
+    action: Literal[Action.APPLY_NAMED]
+    name: str
     displays: list[MonitorPlacementPayload]
 
 
@@ -78,7 +85,13 @@ class DeleteRequest(BaseModel):
 
 
 type Request = Annotated[
-    StateRequest | ApplyRequest | SaveRequest | LoadRequest | ActivateRequest | DeleteRequest,
+    StateRequest
+    | ApplyRequest
+    | ApplyNamedRequest
+    | SaveRequest
+    | LoadRequest
+    | ActivateRequest
+    | DeleteRequest,
     Field(discriminator="action"),
 ]
 REQUEST = TypeAdapter(Request)

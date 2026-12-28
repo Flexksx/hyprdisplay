@@ -39,7 +39,9 @@ class Window(Gtk.ApplicationWindow):
     named_layouts_icon: Gtk.Image = Gtk.Template.Child()
     named_layouts_label: Gtk.Label = Gtk.Template.Child()
     message: Gtk.Label = Gtk.Template.Child()
+    editing_layout: Gtk.Label = Gtk.Template.Child()
     apply_button: Gtk.Button = Gtk.Template.Child()
+    apply_label: Gtk.Label = Gtk.Template.Child()
 
     def __init__(
         self,
@@ -97,6 +99,21 @@ class Window(Gtk.ApplicationWindow):
         self.active_layout.set_tooltip_text(active)
         self.default_button.set_visible(active is not None)
         self.named_layouts_button.set_sensitive(bool(drafts))
+        self.apply_button.set_sensitive(bool(drafts))
+        if active is None:
+            self.editing_layout.set_text(
+                "Editing Default layout" if drafts else "No layout to edit"
+            )
+            self.editing_layout.set_tooltip_text(None)
+            self.apply_label.set_text("Apply to Default")
+            self.apply_button.set_tooltip_text(
+                "Apply and save changes to the layout restored on reconnect"
+            )
+        else:
+            self.editing_layout.set_text(f"Editing named layout: {active}")
+            self.editing_layout.set_tooltip_text(active)
+            self.apply_label.set_text("Apply to named layout")
+            self.apply_button.set_tooltip_text(f"Apply and save changes to {active} only")
         self.display_list.remove_all()
         for draft in drafts:
             self.display_list.append(Gtk.Label(label=draft.display["connector"], xalign=0))

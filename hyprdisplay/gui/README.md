@@ -12,8 +12,9 @@ user-facing capability:
 
 The slices share `layout_editor`, which owns the editable draft and its selection state. `daemon_client.py` handles IPC,
 and `main.py` connects the model, controllers, and window. The window composes the views and reports
-errors. **Save as Default** applies the draft and saves it as the layout to restore for the
-current set of connected monitors. The set includes monitors a profile disables.
+errors. The canvas heading shows the layout you are editing. **Apply to Default** updates the
+layout restored for the current set of connected monitors. **Apply to named layout** updates
+only the selected profile. The set includes monitors a profile disables.
 **Switch profile** opens the picker and lets you apply a saved arrangement without changing
 Default. Use **Create** to save your first profile, or **Apply Default** to switch back.
 Reconnects and daemon restarts restore Default for the connected set. Refresh replaces the
@@ -22,9 +23,13 @@ draft with the current daemon state.
 The daemon also publishes a tray menu on sessions with a StatusNotifier host. The menu lists
 **Apply default layout** first, followed by the saved profiles for the connected monitors.
 
-The GUI uses the system's GTK 4 theme and symbolic icon theme. It does not override either.
+The GUI uses the system's GTK 4 theme and symbolic icon theme. With GTK 4.20 or later it
+also follows the desktop's light or dark preference.
 GTK 4 reads user CSS from `$XDG_CONFIG_HOME/gtk-4.0/gtk.css` (or
 `~/.config/gtk-4.0/gtk.css` if `XDG_CONFIG_HOME` is unset).
+
+If Mesa logs Vulkan initialization warnings, try `GSK_RENDERER=gl just start gui` to
+select GTK's OpenGL renderer for that launch.
 
 GUI settings use the same `HYPRDISPLAY_IPC_SOCKET` override as the daemon. The default is
 `$XDG_RUNTIME_DIR/hyprdisplay.sock`. Set `HYPRDISPLAY_GUI_TIMEOUT` to change the socket timeout

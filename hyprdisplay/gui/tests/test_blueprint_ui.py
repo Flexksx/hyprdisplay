@@ -3,6 +3,7 @@ import pytest
 
 from gui.layout_editor import LayoutModel
 from gui.layout_settings.controller import LayoutSettingsController
+from gui.main import follow_system_color_scheme
 from gui.output_settings.controller import OutputSettingsController
 from gui.outputs_canvas.controller import OutputsCanvasController
 from gui.window import Window
@@ -23,6 +24,22 @@ def gtk_app() -> Gtk.Application:
     return app
 
 
+def test_gui_follows_system_dark_and_light_preferences(gtk_app: Gtk.Application) -> None:
+    settings = Gtk.Settings()
+    scheme = "gtk-interface-color-scheme"
+    dark_preference = "gtk-application-prefer-dark-theme"
+    if settings.find_property(scheme) is None:
+        pytest.skip("System color scheme requires GTK 4.20")
+    settings.set_property(dark_preference, False)
+    settings.set_property(scheme, Gtk.InterfaceColorScheme.DARK)
+
+    follow_system_color_scheme(settings)
+
+    assert settings.get_property(dark_preference) is True
+    settings.set_property(scheme, Gtk.InterfaceColorScheme.LIGHT)
+    assert settings.get_property(dark_preference) is False
+
+
 def _monitor(connector: str) -> dict[str, object]:
     return {
         "connector": connector,
@@ -38,15 +55,34 @@ def _monitor(connector: str) -> dict[str, object]:
     }
 
 
-def test_apply_button_sends_scale_from_output_spin_button(gtk_app: Gtk.Application) -> None:
+@pytest.mark.parametrize(
+    ("active", "heading", "button_label", "action", "target"),
+    [
+        (None, "Editing Default layout", "Apply to Default", "apply", {}),
+        (
+            "Gaming",
+            "Editing named layout: Gaming",
+            "Apply to named layout",
+            "apply_named",
+            {"name": "Gaming"},
+        ),
+    ],
+)
+def test_apply_button_targets_the_layout_being_edited(
+    gtk_app: Gtk.Application,
+    active: str | None,
+    heading: str,
+    button_label: str,
+    action: str,
+    target: dict[str, str],
+) -> None:
     monitor = _monitor("DP-1")
-    applied: list[object] = []
+    applied: list[tuple[str, dict[str, object]]] = []
 
     def request(action: str, **values: object) -> object:
         if action == "state":
-            return {"displays": [monitor], "layouts": [], "active_profile": None}
-        assert action == "apply"
-        applied.append(values["displays"])
+            return {"displays": [monitor], "layouts": ["Gaming"], "active_profile": active}
+        applied.append((action, values))
         return None
 
     model = LayoutModel()
@@ -58,21 +94,29 @@ def test_apply_button_sends_scale_from_output_spin_button(gtk_app: Gtk.Applicati
     )
     try:
         window.present()
+        assert window.editing_layout.get_text() == heading
+        assert window.apply_label.get_text() == button_label
         window.output_view.scale.set_value(1.5)
         window.apply_button.emit("clicked")
 
         assert applied == [
-            [
+            (
+                action,
                 {
-                    "key": monitor["key"],
-                    "x": 0,
-                    "y": 0,
-                    "mode": MODE,
-                    "scale": {"value": 1.5},
-                    "rotation": 0,
-                    "enabled": True,
-                }
-            ]
+                    **target,
+                    "displays": [
+                        {
+                            "key": monitor["key"],
+                            "x": 0,
+                            "y": 0,
+                            "mode": MODE,
+                            "scale": {"value": 1.5},
+                            "rotation": 0,
+                            "enabled": True,
+                        }
+                    ],
+                },
+            )
         ]
     finally:
         window.destroy()

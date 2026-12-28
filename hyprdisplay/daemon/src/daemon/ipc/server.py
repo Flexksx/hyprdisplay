@@ -7,6 +7,7 @@ from core_model.layout import ConnectedDisplaysChanged, CustomLayoutKey, Default
 from daemon.ipc.messages import (
     REQUEST,
     ActivateRequest,
+    ApplyNamedRequest,
     ApplyRequest,
     DeleteRequest,
     DisplayPreview,
@@ -20,7 +21,14 @@ from daemon.ipc.messages import (
     Success,
 )
 from daemon.layouts import service as layouts
-from daemon.layouts.service import LayoutApplied, ProfileSession
+from daemon.layouts.service import (
+    ActiveProfileChanged,
+    ApplyLayoutOutcome,
+    LayoutApplied,
+    ProfileSession,
+)
+
+LOGGER = logging.getLogger(__name__)
 
 
 def dispatch(data: bytes, *, session: ProfileSession, hyprctl: str, layout_path: Path) -> Response:
@@ -58,10 +66,24 @@ def dispatch(data: bytes, *, session: ProfileSession, hyprctl: str, layout_path:
             logging.info("Deleted layout: %s", name)
             return Success(result=names)
         case ApplyRequest(displays=displays):
+            LOGGER.info("Requested edits to Default for %s monitors", len(displays))
             layout = Layout(
                 DefaultLayoutKey.KEY, (display.to_layout_entry() for display in displays)
             )
-            return _apply_layout(layout, session=session, hyprctl=hyprctl, layout_path=layout_path)
+            outcome = layouts.apply(
+                layout, session=session, hyprctl=hyprctl, layout_path=layout_path
+            )
+            return _apply_response(outcome, "Default")
+        case ApplyNamedRequest(name=name, displays=displays):
+            named = CustomLayoutKey(name)
+            LOGGER.info(
+                "Requested edits to named layout %r for %s monitors", named.name, len(displays)
+            )
+            profile = Layout(named, (display.to_layout_entry() for display in displays))
+            outcome = layouts.apply_named(
+                profile, session=session, hyprctl=hyprctl, layout_path=layout_path
+            )
+            return _apply_response(outcome, named.name)
         case SaveRequest(name=name, displays=displays):
             named = CustomLayoutKey(name)
             layout = Layout(named, (display.to_layout_entry() for display in displays))
@@ -71,16 +93,18 @@ def dispatch(data: bytes, *, session: ProfileSession, hyprctl: str, layout_path:
     assert_never(request)
 
 
-def _apply_layout(
-    layout: Layout[DefaultLayoutKey], *, session: ProfileSession, hyprctl: str, layout_path: Path
-) -> Response:
-    outcome = layouts.apply(layout, session=session, hyprctl=hyprctl, layout_path=layout_path)
+def _apply_response(outcome: ApplyLayoutOutcome, name: str) -> Response:
     match outcome:
         case LayoutApplied():
-            logging.info("Applied layout for %s monitors", len(layout.displays))
+            LOGGER.info("Saved %r after Hyprland acknowledged the monitor rules", name)
             return Success()
         case ConnectedDisplaysChanged():
-            return Failure(error="Connected displays have changed; refresh and try again")
+            error = "Connected displays have changed; refresh and try again"
         case UnsupportedDisplayMode(connector):
-            return Failure(error=f"Invalid mode for {connector}")
-    assert_never(outcome)
+            error = f"Invalid mode for {connector}"
+        case ActiveProfileChanged():
+            error = "The active profile has changed; refresh and try again"
+        case _:
+            assert_never(outcome)
+    LOGGER.warning("Did not apply %r: %s", name, error)
+    return Failure(error=error)

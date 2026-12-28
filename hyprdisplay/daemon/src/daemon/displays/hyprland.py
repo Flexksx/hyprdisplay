@@ -78,6 +78,7 @@ class HyprlandMonitor(BaseModel):
 
 
 ROTATIONS = (Rotation.NORMAL, Rotation.CLOCKWISE_270, Rotation.CLOCKWISE_180, Rotation.CLOCKWISE_90)
+LOGGER = logging.getLogger(__name__)
 
 
 def read_display_setup(executable: str) -> DisplaySetup:
@@ -107,25 +108,88 @@ def apply_event_layout(displays: tuple[Display, ...], *, executable: str) -> Non
         after = {display.connector for display in read_display_setup(executable).displays}
         if before == after:
             raise
-        logging.info("Monitors changed while applying a layout; processing the next event")
+        LOGGER.info("Monitors changed while applying a layout; processing the next event")
 
 
 def apply_displays(displays: tuple[Display, ...], *, executable: str) -> None:
     probe = subprocess.run(
         [executable, "eval", "return 1"], check=False, capture_output=True, text=True
     )
-    monitor_arguments = (
-        _lua_monitor_arguments
-        if probe.returncode == 0 and probe.stdout.strip() == "ok"
-        else _keyword_monitor_arguments
+    use_lua = probe.returncode == 0 and probe.stdout.strip() == "ok"
+    monitor_arguments = _lua_monitor_arguments if use_lua else _keyword_monitor_arguments
+    LOGGER.debug(
+        "Using Hyprland %s monitor rules (probe exit=%s stdout=%r stderr=%r)",
+        "Lua" if use_lua else "keyword",
+        probe.returncode,
+        probe.stdout.strip(),
+        probe.stderr.strip(),
     )
     for display in sorted(displays, key=lambda item: not item.settings.enabled):
-        result = subprocess.run(
-            [executable, *monitor_arguments(display)], check=True, capture_output=True, text=True
-        )
+        args = [executable, *monitor_arguments(display)]
+        LOGGER.info("Requesting %s: %s", display.connector, _describe_settings(display.settings))
+        LOGGER.debug("Running %s", args)
+        try:
+            result = subprocess.run(args, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as error:
+            LOGGER.error(
+                "Hyprland command failed for %s: exit=%s stdout=%r stderr=%r",
+                display.connector,
+                error.returncode,
+                error.stdout,
+                error.stderr,
+            )
+            raise
         response = result.stdout.strip()
+        LOGGER.debug(
+            "Hyprland response for %s: %r, stderr=%r", display.connector, response, result.stderr
+        )
         if response != "ok":
             raise RuntimeError(f"Hyprland rejected {display.connector}: {response}")
+    if displays:
+        _log_applied_state(displays, executable=executable)
+
+
+def _log_applied_state(displays: tuple[Display, ...], *, executable: str) -> None:
+    try:
+        setup = read_display_setup(executable)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        LOGGER.warning("Hyprland acknowledged the rules, but monitor readback failed: %s", error)
+        return
+
+    LOGGER.info(
+        "Hyprland readback: %s",
+        ", ".join(
+            f"{display.connector}={_enabled_state(display.settings)}" for display in setup.displays
+        )
+        or "no monitors",
+    )
+    for display in displays:
+        observed = setup.find_connector(display.connector)
+        if observed is None or observed.key != display.key:
+            LOGGER.warning("%s: display missing from immediate readback", display.connector)
+            continue
+        LOGGER.debug("Observed %s: %s", observed.connector, _describe_settings(observed.settings))
+        if observed.settings.enabled != display.settings.enabled:
+            LOGGER.warning(
+                "%s: requested %s, Hyprland reports %s immediately after acknowledging the rule",
+                display.connector,
+                _enabled_state(display.settings),
+                _enabled_state(observed.settings),
+            )
+
+
+def _enabled_state(settings: DisplaySettings) -> str:
+    return "enabled" if settings.enabled else "disabled"
+
+
+def _describe_settings(settings: DisplaySettings) -> str:
+    if not settings.enabled:
+        return "disabled"
+    return (
+        f"enabled, {_mode_argument(settings.mode)} "
+        f"at ({settings.position.x}, {settings.position.y}), "
+        f"scale={settings.scale.value:g}, rotation={settings.rotation.value}°"
+    )
 
 
 def _lua_monitor_arguments(display: Display) -> tuple[str, ...]:
@@ -138,7 +202,7 @@ def _lua_monitor_arguments(display: Display) -> tuple[str, ...]:
     position = json.dumps(_position_argument(settings.position))
     rotation = ROTATIONS.index(settings.rotation)
     expression = (
-        f"hl.monitor({{ output = {output}, mode = {mode}, position = {position}, "
+        f"hl.monitor({{ output = {output}, disabled = false, mode = {mode}, position = {position}, "
         f"scale = {settings.scale.value}, transform = {rotation} }})"
     )
     return "eval", expression

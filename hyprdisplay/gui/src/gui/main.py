@@ -14,6 +14,27 @@ from gui.settings import Settings  # noqa: E402
 from gui.window import Window  # noqa: E402
 
 
+def follow_system_color_scheme(settings: Gtk.Settings | None) -> None:
+    scheme = "gtk-interface-color-scheme"
+    if settings is None or settings.find_property(scheme) is None:
+        return
+    dark_preference = "gtk-application-prefer-dark-theme"
+    theme_default = settings.get_property(dark_preference)
+
+    def update(current: Gtk.Settings, *_: object) -> None:
+        match current.get_property(scheme):
+            case Gtk.InterfaceColorScheme.DARK:
+                prefer_dark = True
+            case Gtk.InterfaceColorScheme.LIGHT:
+                prefer_dark = False
+            case _:
+                prefer_dark = theme_default
+        current.set_property(dark_preference, prefer_dark)
+
+    settings.connect(f"notify::{scheme}", update)
+    update(settings)
+
+
 def main() -> None:
     app = Gtk.Application(application_id="org.hyprdisplay.Gui")
     model = LayoutModel()
@@ -21,6 +42,7 @@ def main() -> None:
     canvas = OutputsCanvasController(model)
     output = OutputSettingsController(model)
     layout = LayoutSettingsController(model, daemon)
+    app.connect("startup", lambda _: follow_system_color_scheme(Gtk.Settings.get_default()))
     app.connect(
         "activate", lambda application: Window(application, canvas, output, layout).present()
     )

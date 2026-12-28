@@ -1,44 +1,43 @@
 import logging
 import socket
 import threading
-from typing import Protocol, assert_never
+from typing import assert_never
 
 from core_model.display import UnsupportedDisplayMode
 from core_model.layout import (
     ConnectedDisplaysChanged,
     DisplayAdded,
     DisplayRemoved,
-    DisplaySetupChange,
-    SetupChangeRejection,
 )
-
-
-class HandleDisplaySetupChange(Protocol):
-    def __call__(self, change: DisplaySetupChange, /) -> SetupChangeRejection | None: ...
+from daemon.layouts import service as layouts
+from daemon.settings import Settings
 
 
 def listen(
     connection: socket.socket,
     lock: threading.RLock,
-    handle_display_setup_change: HandleDisplaySetupChange,
+    settings: Settings,
 ) -> None:
     with connection.makefile(encoding="utf-8") as stream:
         for event in stream:
             with lock:
-                _handle_event(event, handle_display_setup_change)
+                _handle_event(event, settings)
 
 
-def _handle_event(event: str, handle_display_setup_change: HandleDisplaySetupChange) -> None:
+def _handle_event(event: str, settings: Settings) -> None:
     name, separator, connector = event.rstrip("\n").partition(">>")
     if separator and name == "monitoradded":
         logging.info("Monitor connected: %s", connector)
-        outcome = handle_display_setup_change(DisplayAdded(connector))
+        change = DisplayAdded(connector)
     elif separator and name == "monitorremoved":
         logging.info("Monitor disconnected: %s", connector)
-        outcome = handle_display_setup_change(DisplayRemoved())
+        change = DisplayRemoved()
     else:
         return
 
+    outcome = layouts.handle_display_setup_change(
+        change, hyprctl=settings.hyprctl, layout_path=settings.layout_path
+    )
     match outcome:
         case None:
             return

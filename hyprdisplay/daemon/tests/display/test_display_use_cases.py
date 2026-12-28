@@ -1,14 +1,14 @@
+from collections.abc import Callable
 from dataclasses import replace
 
 from core_model.display import (
     Display,
     DisplayNotFound,
-    DisplaySetup,
     Position,
     RefreshRate,
     UnsupportedDisplayMode,
 )
-from daemon.application.display.use_cases import (
+from daemon.displays.service import (
     DisplayConfigured,
     configure_display,
     get_display,
@@ -16,29 +16,33 @@ from daemon.application.display.use_cases import (
 
 
 def test_get_display_finds_a_disabled_monitor_by_key(
-    display: Display, other_display: Display
+    display: Display,
+    other_display: Display,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
     reconnected = replace(display.disable(), connector="DP-3")
 
-    current = get_display(
-        display.key, load_display_setup=lambda: DisplaySetup((other_display, reconnected))
-    )
+    record_display_changes((other_display, reconnected))
+
+    current = get_display(display.key, hyprctl="hyprctl")
 
     assert current == reconnected
 
 
 def test_configure_display_updates_only_the_requested_monitor(
-    display: Display, other_display: Display
+    display: Display,
+    other_display: Display,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    applied: list[tuple[Display, ...]] = []
     reconnected = replace(display, connector="DP-3")
     settings = replace(reconnected.settings, position=Position(300, 120), enabled=False)
+
+    applied = record_display_changes((other_display, reconnected))
 
     outcome = configure_display(
         display.key,
         settings,
-        load_display_setup=lambda: DisplaySetup((other_display, reconnected)),
-        apply_displays=applied.append,
+        hyprctl="hyprctl",
     )
 
     assert outcome == DisplayConfigured()
@@ -46,31 +50,36 @@ def test_configure_display_updates_only_the_requested_monitor(
 
 
 def test_configure_display_can_disable_the_last_enabled_monitor(
-    display: Display, other_display: Display
+    display: Display,
+    other_display: Display,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    applied: list[tuple[Display, ...]] = []
     disabled = other_display.disable()
+
+    applied = record_display_changes((display, disabled))
 
     configure_display(
         display.key,
         replace(display.settings, enabled=False),
-        load_display_setup=lambda: DisplaySetup((display, disabled)),
-        apply_displays=applied.append,
+        hyprctl="hyprctl",
     )
 
     assert applied == [(display.disable(),)]
 
 
-def test_configure_display_rejects_an_unsupported_mode(display: Display) -> None:
-    applied: list[tuple[Display, ...]] = []
+def test_configure_display_rejects_an_unsupported_mode(
+    display: Display,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
+) -> None:
     unsupported = replace(display.settings.mode, refresh_rate=RefreshRate(165))
     settings = replace(display.settings, mode=unsupported)
+
+    applied = record_display_changes((display,))
 
     outcome = configure_display(
         display.key,
         settings,
-        load_display_setup=lambda: DisplaySetup((display,)),
-        apply_displays=applied.append,
+        hyprctl="hyprctl",
     )
 
     assert outcome == UnsupportedDisplayMode(display.connector)
@@ -78,21 +87,27 @@ def test_configure_display_rejects_an_unsupported_mode(display: Display) -> None
 
 
 def test_get_display_rejects_a_key_for_a_disconnected_monitor(
-    display: Display, other_display: Display
+    display: Display,
+    other_display: Display,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    outcome = get_display(display.key, load_display_setup=lambda: DisplaySetup((other_display,)))
+    record_display_changes((other_display,))
+
+    outcome = get_display(display.key, hyprctl="hyprctl")
 
     assert outcome == DisplayNotFound(display.key)
 
 
-def test_configure_display_returns_not_found_without_applying_changes(display: Display) -> None:
-    applied: list[tuple[Display, ...]] = []
+def test_configure_display_returns_not_found_without_applying_changes(
+    display: Display,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
+) -> None:
+    applied = record_display_changes(())
 
     outcome = configure_display(
         display.key,
         display.settings,
-        load_display_setup=lambda: DisplaySetup(()),
-        apply_displays=applied.append,
+        hyprctl="hyprctl",
     )
 
     assert outcome == DisplayNotFound(display.key)

@@ -37,6 +37,45 @@ class HyprlandMonitor(BaseModel):
     transform: Literal[0, 1, 2, 3]
     disabled: bool = False
 
+    @staticmethod
+    def to_domain(monitor: HyprlandMonitor) -> Display:
+        modes = tuple(parse_mode(mode) for mode in monitor.available_modes)
+        invalid_size = monitor.width <= 0 or monitor.height <= 0
+        missing_mode = monitor.refresh_rate <= 0 or invalid_size
+        if monitor.disabled and missing_mode:
+            if not modes:
+                raise ValueError(f"Disabled monitor has no available modes: {monitor.name}")
+            current = modes[0]
+        else:
+            current = DisplayMode(
+                width=DisplayDimensionSize(monitor.width),
+                height=DisplayDimensionSize(monitor.height),
+                refresh_rate=RefreshRate(monitor.refresh_rate),
+            )
+        current = next(
+            (
+                mode
+                for mode in modes
+                if mode.resolution == current.resolution
+                and f"{mode.refresh_rate.hertz:.2f}" == f"{current.refresh_rate.hertz:.2f}"
+            ),
+            current,
+        )
+        if current not in modes:
+            modes = (*modes, current)
+        return Display(
+            connector=monitor.name,
+            available_modes=modes,
+            key=DisplayKey(make=monitor.make, model=monitor.model, serial=monitor.serial),
+            settings=DisplaySettings(
+                mode=current,
+                position=Position(x=monitor.x, y=monitor.y),
+                scale=DisplayScale(monitor.scale if monitor.scale > 0 else 1),
+                rotation=ROTATIONS[monitor.transform],
+                enabled=not monitor.disabled,
+            ),
+        )
+
 
 ROTATIONS = (Rotation.NORMAL, Rotation.CLOCKWISE_270, Rotation.CLOCKWISE_180, Rotation.CLOCKWISE_90)
 
@@ -46,46 +85,7 @@ def read_display_setup(executable: str) -> DisplaySetup:
         [executable, "-j", "monitors", "all"], check=True, capture_output=True, text=True
     )
     monitors = TypeAdapter(list[HyprlandMonitor]).validate_json(result.stdout)
-    return DisplaySetup(display_from_monitor(monitor) for monitor in monitors)
-
-
-def display_from_monitor(monitor: HyprlandMonitor) -> Display:
-    modes = tuple(parse_mode(mode) for mode in monitor.available_modes)
-    invalid_size = monitor.width <= 0 or monitor.height <= 0
-    missing_mode = monitor.refresh_rate <= 0 or invalid_size
-    if monitor.disabled and missing_mode:
-        if not modes:
-            raise ValueError(f"Disabled monitor has no available modes: {monitor.name}")
-        current = modes[0]
-    else:
-        current = DisplayMode(
-            width=DisplayDimensionSize(monitor.width),
-            height=DisplayDimensionSize(monitor.height),
-            refresh_rate=RefreshRate(monitor.refresh_rate),
-        )
-    current = next(
-        (
-            mode
-            for mode in modes
-            if mode.resolution == current.resolution
-            and f"{mode.refresh_rate.hertz:.2f}" == f"{current.refresh_rate.hertz:.2f}"
-        ),
-        current,
-    )
-    if current not in modes:
-        modes = (*modes, current)
-    return Display(
-        connector=monitor.name,
-        available_modes=modes,
-        key=DisplayKey(make=monitor.make, model=monitor.model, serial=monitor.serial),
-        settings=DisplaySettings(
-            mode=current,
-            position=Position(x=monitor.x, y=monitor.y),
-            scale=DisplayScale(monitor.scale if monitor.scale > 0 else 1),
-            rotation=ROTATIONS[monitor.transform],
-            enabled=not monitor.disabled,
-        ),
-    )
+    return DisplaySetup(map(HyprlandMonitor.to_domain, monitors))
 
 
 def parse_mode(value: str) -> DisplayMode:

@@ -7,10 +7,9 @@ including disabled displays. Layout owns the default and named layouts for each 
 Layouts store settings by display key and omit connectors and available modes.
 The Layout domain decides how to respond to a setup change, including which default to restore.
 The shared model's import graph must stay acyclic.
-`hyprdisplay/daemon` owns the application use cases and ports. Startup wires them to the Hyprland,
-file, and socket adapters.
-Its Hyprland package separates incoming compositor events from outgoing commands.
-The command adapter reads a Display Setup through the port owned by the Display application.
+`hyprdisplay/daemon` groups operations by capability. `daemon.displays` owns live display
+operations and Hyprland commands. `daemon.layouts` owns layout operations and file storage.
+The CLI, socket handler, and Hyprland event listener call these operations.
 `hyprdisplay/gui` is the Python GTK application.
 The GUI uses core scale and rotation types and sends layout requests to the daemon over its socket.
 Keep display decisions separate from Hyprland I/O. Keep the mock compositor in `tools/mock-hyprland`.

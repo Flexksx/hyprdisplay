@@ -1,125 +1,126 @@
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from core_model.display import (
     Display,
-    DisplaySetup,
     Position,
     RefreshRate,
     UnsupportedDisplayMode,
 )
 from core_model.layout import ConnectedDisplaysChanged, DefaultLayoutKey, Layout
-from daemon.application.layout.use_cases import LayoutApplied, apply, reposition
-
-
-@dataclass
-class RememberedInMemory:
-    recent: list[Layout[DefaultLayoutKey]] = field(default_factory=list)
-
-    def read(self) -> list[Layout[DefaultLayoutKey]]:
-        return self.recent.copy()
-
-    def write(self, layouts: list[Layout[DefaultLayoutKey]]) -> None:
-        self.recent = layouts
+from daemon.displays import hyprland
+from daemon.layouts.files import read_default_layouts, write_default_layouts
+from daemon.layouts.service import LayoutApplied, apply, reposition
 
 
 def test_apply_rejects_replaced_display_before_running_effects(
-    display: Display, other_display: Display
+    display: Display,
+    other_display: Display,
+    tmp_path: Path,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    applied: list[tuple[Display, ...]] = []
-    store = RememberedInMemory()
+    applied = record_display_changes((display,))
+    layout_path = tmp_path / "layouts.json"
     requested = Layout(DefaultLayoutKey.KEY, ((other_display.key, display.settings),))
 
     outcome = apply(
         requested,
-        load_display_setup=lambda: DisplaySetup((display,)),
-        apply_displays=applied.append,
-        read_remembered=store.read,
-        write_remembered=store.write,
+        hyprctl="hyprctl",
+        layout_path=layout_path,
     )
 
     assert outcome == ConnectedDisplaysChanged()
     assert applied == []
-    assert store.recent == []
+    assert read_default_layouts(layout_path) == []
 
 
-def test_apply_can_disable_all_displays(display: Display) -> None:
-    applied: list[tuple[Display, ...]] = []
-    store = RememberedInMemory()
+def test_apply_can_disable_all_displays(
+    display: Display,
+    tmp_path: Path,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
+) -> None:
+    applied = record_display_changes((display,))
+    layout_path = tmp_path / "layouts.json"
     requested = Layout.capture(DefaultLayoutKey.KEY, (display.disable(),))
 
     outcome = apply(
         requested,
-        load_display_setup=lambda: DisplaySetup((display,)),
-        apply_displays=applied.append,
-        read_remembered=store.read,
-        write_remembered=store.write,
+        hyprctl="hyprctl",
+        layout_path=layout_path,
     )
 
     assert outcome == LayoutApplied()
     assert applied == [(display.disable(),)]
-    assert store.recent == [requested]
+    assert read_default_layouts(layout_path) == [requested]
 
 
-def test_apply_rejects_unsupported_mode_before_running_effects(display: Display) -> None:
-    applied: list[tuple[Display, ...]] = []
-    store = RememberedInMemory()
+def test_apply_rejects_unsupported_mode_before_running_effects(
+    display: Display,
+    tmp_path: Path,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
+) -> None:
+    applied = record_display_changes((display,))
+    layout_path = tmp_path / "layouts.json"
     mode = replace(display.settings.mode, refresh_rate=RefreshRate(165))
     settings = replace(display.settings, mode=mode)
     requested = Layout(DefaultLayoutKey.KEY, ((display.key, settings),))
 
     outcome = apply(
         requested,
-        load_display_setup=lambda: DisplaySetup((display,)),
-        apply_displays=applied.append,
-        read_remembered=store.read,
-        write_remembered=store.write,
+        hyprctl="hyprctl",
+        layout_path=layout_path,
     )
 
     assert outcome == UnsupportedDisplayMode(display.connector)
     assert applied == []
-    assert store.recent == []
+    assert read_default_layouts(layout_path) == []
 
 
-def test_reposition_does_not_remember_a_layout_the_compositor_rejects(display: Display) -> None:
-    def reject(_displays: tuple[Display, ...]) -> None:
+def test_reposition_does_not_remember_a_layout_the_compositor_rejects(
+    display: Display,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
+) -> None:
+    def reject(_displays: tuple[Display, ...], *, executable: str) -> None:
         raise RuntimeError("Monitor vanished")
 
     remembered = Layout.capture(DefaultLayoutKey.KEY, (display,))
-    store = RememberedInMemory(recent=[remembered])
+    record_display_changes((display,))
+    monkeypatch.setattr(hyprland, "apply_displays", reject)
+    layout_path = tmp_path / "layouts.json"
+    write_default_layouts(layout_path, [remembered])
 
     with pytest.raises(RuntimeError, match="Monitor vanished"):
         reposition(
             display.connector,
             Position(100, 0),
-            load_display_setup=lambda: DisplaySetup((display,)),
-            apply_displays=reject,
-            read_remembered=store.read,
-            write_remembered=store.write,
+            hyprctl="hyprctl",
+            layout_path=layout_path,
         )
 
-    assert store.recent == [remembered]
+    assert read_default_layouts(layout_path) == [remembered]
 
 
 def test_apply_leaves_displays_untouched_when_remembered_layouts_cannot_be_read(
     display: Display,
+    tmp_path: Path,
+    record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    def read_failed() -> list[Layout[DefaultLayoutKey]]:
-        raise OSError("Cannot read remembered layouts")
-
-    applied: list[tuple[Display, ...]] = []
-    store = RememberedInMemory()
+    applied = record_display_changes((display,))
+    layout_path = tmp_path / "layouts.json"
+    layout_path.mkdir()
     requested = Layout.capture(DefaultLayoutKey.KEY, (display.disable(),))
 
-    with pytest.raises(OSError, match="Cannot read remembered layouts"):
+    with pytest.raises(IsADirectoryError):
         apply(
             requested,
-            load_display_setup=lambda: DisplaySetup((display,)),
-            apply_displays=applied.append,
-            read_remembered=read_failed,
-            write_remembered=store.write,
+            hyprctl="hyprctl",
+            layout_path=layout_path,
         )
 
     assert applied == []
-    assert store.recent == []
+    assert layout_path.is_dir()

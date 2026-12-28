@@ -9,10 +9,12 @@ from core_model.display import (
     DisplayMode,
     DisplayScale,
     DisplaySettings,
+    DisplaySetup,
     Position,
     RefreshRate,
     Rotation,
 )
+from daemon.displays import hyprland
 
 
 @pytest.fixture
@@ -37,3 +39,22 @@ def display(make_display: Callable[[str], Display]) -> Display:
 @pytest.fixture
 def other_display(make_display: Callable[[str], Display]) -> Display:
     return make_display("second")
+
+
+@pytest.fixture
+def record_display_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[tuple[Display, ...]], list[tuple[Display, ...]]]:
+    def record(current: tuple[Display, ...]) -> list[tuple[Display, ...]]:
+        applied: list[tuple[Display, ...]] = []
+
+        def apply(displays: tuple[Display, ...], *, executable: str) -> None:
+            applied.append(displays)
+
+        monkeypatch.setattr(
+            hyprland, "read_display_setup", lambda _executable: DisplaySetup(current)
+        )
+        monkeypatch.setattr(hyprland, "apply_displays", apply)
+        return applied
+
+    return record

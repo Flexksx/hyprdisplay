@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from core_model.display import Display
-from daemon.hyprland.commands import apply_displays, read_display_setup
+from daemon.displays.hyprland import apply_displays, read_display_setup
 
 
 def test_read_display_setup_rejects_duplicate_keys(monkeypatch: pytest.MonkeyPatch) -> None:

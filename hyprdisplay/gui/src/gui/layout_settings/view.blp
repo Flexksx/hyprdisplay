@@ -1,53 +1,106 @@
 using Gtk 4.0;
 
-template $HyprdisplayLayoutSettings : Gtk.Box {
-  orientation: vertical;
-  spacing: 8;
+template $HyprdisplayLayoutSettings : Gtk.Window {
+  title: "Layout profiles";
+  modal: true;
+  hide-on-close: true;
+  destroy-with-parent: true;
+  default-width: 400;
 
-  Gtk.Label {
-    label: "Named layouts";
-    xalign: 0;
-    styles ["heading"]
-  }
+  [titlebar]
+  Gtk.HeaderBar {}
 
-  Gtk.DropDown layouts {
-    hexpand: true;
-    visible: false;
-  }
+  Gtk.Box {
+    orientation: vertical;
+    spacing: 12;
+    margin-top: 16;
+    margin-bottom: 16;
+    margin-start: 16;
+    margin-end: 16;
 
-  Gtk.Box layout_actions {
-    spacing: 8;
-    visible: false;
+    Gtk.Box saved_layouts {
+      orientation: vertical;
+      spacing: 8;
+      visible: false;
 
-    Gtk.Button load_button {
-      label: "Load";
-      hexpand: true;
-      clicked => $load_selected();
+      Gtk.Label {
+        label: "Switch to a saved profile";
+        xalign: 0;
+        styles ["heading"]
+      }
+
+      Gtk.ScrolledWindow {
+        hscrollbar-policy: never;
+        max-content-height: 240;
+        propagate-natural-height: true;
+        vexpand: true;
+        has-frame: true;
+
+        Gtk.ListBox layouts {
+          selection-mode: single;
+          activate-on-single-click: false;
+          row-selected => $row_selected();
+          row-activated => $activate_selected();
+          accessibility { label: "Saved profiles"; }
+        }
+      }
+
+      Gtk.Box {
+        halign: end;
+        spacing: 8;
+
+        Gtk.Button delete_button {
+          icon-name: "user-trash-symbolic";
+          tooltip-text: "Delete selected layout";
+          sensitive: false;
+          clicked => $delete_selected();
+          accessibility { label: "Delete selected layout"; }
+        }
+
+        Gtk.Button switch_button {
+          icon-name: "object-select-symbolic";
+          tooltip-text: "Apply selected profile without changing Default";
+          sensitive: false;
+          clicked => $activate_selected();
+          styles ["suggested-action"]
+          accessibility { label: "Apply selected profile"; }
+        }
+      }
+
+      Gtk.Separator {}
     }
 
-    Gtk.Button delete_button {
-      label: "Delete";
-      hexpand: true;
-      clicked => $delete_selected();
+    Gtk.Label {
+      label: "Save the current arrangement";
+      xalign: 0;
+      styles ["heading"]
     }
-  }
-
-  Gtk.Expander {
-    label: "Add named layout";
 
     Gtk.Box {
-      orientation: vertical;
       spacing: 8;
 
       Gtk.Entry name {
-        placeholder-text: "Layout name";
         hexpand: true;
+        placeholder-text: "Layout name";
+        activate => $save_named();
+        changed => $name_changed();
+        accessibility { label: "Layout name"; }
       }
 
       Gtk.Button save_button {
-        label: "Save named layout";
+        icon-name: "list-add-symbolic";
+        tooltip-text: "Save as a named layout";
+        sensitive: false;
         clicked => $save_named();
+        accessibility { label: "Save as a named layout"; }
       }
+    }
+
+    Gtk.Label message {
+      wrap: true;
+      wrap-mode: word_char;
+      xalign: 0;
+      styles ["error"]
     }
   }
 }

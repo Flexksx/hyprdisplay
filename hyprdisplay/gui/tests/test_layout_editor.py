@@ -2,7 +2,7 @@ import pytest
 
 from core_model import DisplayScale
 from gui.layout_editor import LayoutModel, NotLoaded, Selected, Unselected
-from gui.layout_settings.controller import LayoutSettingsController
+from gui.layout_settings.controller import LayoutSettingsController, Profiles
 from gui.output_settings.controller import OutputSettingsController
 from gui.outputs_canvas.controller import OutputsCanvasController
 
@@ -72,7 +72,7 @@ def test_controllers_share_draft_and_apply_loaded_layout() -> None:
     def request(action: str, **values: object) -> object:
         calls.append((action, values))
         if action == "state":
-            return {"displays": [monitor], "layouts": ["Desk"]}
+            return {"displays": [monitor], "layouts": ["Desk"], "active_profile": None}
         if action == "load":
             return saved
         return None
@@ -81,7 +81,7 @@ def test_controllers_share_draft_and_apply_loaded_layout() -> None:
     layout = LayoutSettingsController(model, request)
     output = OutputSettingsController(model)
     canvas = OutputsCanvasController(model)
-    assert layout.refresh() == ["Desk"]
+    assert layout.refresh() == Profiles(["Desk"], None)
     layout.load("Desk")
     assert model.drafts[0].change.x == 300
     assert [action for action, _ in calls] == ["state", "load"]

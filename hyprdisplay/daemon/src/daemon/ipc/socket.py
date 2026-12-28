@@ -6,6 +6,7 @@ from typing import cast, override
 
 from daemon.ipc.messages import Failure
 from daemon.ipc.server import dispatch
+from daemon.layouts.service import ProfileSession
 from daemon.settings import Settings
 
 
@@ -21,6 +22,7 @@ class Handler(socketserver.StreamRequestHandler):
             with server.lock:
                 response = dispatch(
                     data,
+                    session=server.session,
                     hyprctl=server.settings.hyprctl,
                     layout_path=server.settings.layout_path,
                 )
@@ -33,9 +35,10 @@ class Handler(socketserver.StreamRequestHandler):
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
-    def __init__(self, settings: Settings, lock: threading.RLock) -> None:
+    def __init__(self, settings: Settings, lock: threading.RLock, session: ProfileSession) -> None:
         self.lock = lock
         self.settings = settings
+        self.session = session
         path = settings.ipc_socket
         self.lock_file = path.with_suffix(".lock").open("a")
         try:

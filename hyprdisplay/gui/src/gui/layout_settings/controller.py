@@ -1,7 +1,14 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from gui.layout_editor import LayoutModel
+
+
+@dataclass(frozen=True)
+class Profiles:
+    names: list[str]
+    active: str | None
 
 
 class LayoutSettingsController:
@@ -9,11 +16,15 @@ class LayoutSettingsController:
         self.model = model
         self.request = request
 
-    def refresh(self) -> list[str]:
+    def refresh(self) -> Profiles:
         state = self.request("state")
-        layouts: list[str] = list(state["layouts"])
+        profiles = Profiles(list(state["layouts"]), state["active_profile"])
         self.model.refresh(state)
-        return layouts
+        return profiles
+
+    def activate(self, name: str | None) -> None:
+        keys = [draft.display["key"] for draft in self.model.drafts]
+        self.request("activate", name=name, keys=keys)
 
     def apply(self) -> None:
         self.request("apply", displays=self.model.requested_displays())

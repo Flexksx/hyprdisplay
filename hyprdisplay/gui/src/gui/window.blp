@@ -24,15 +24,101 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
       }
 
       Gtk.Button refresh_button {
-        label: "Refresh";
+        icon-name: "view-refresh-symbolic";
         tooltip-text: "Discard changes and reload connected displays";
         clicked => $refresh();
+        accessibility { label: "Refresh displays"; }
       }
     }
 
     Gtk.Box {
-      spacing: 18;
+      spacing: 12;
       vexpand: true;
+
+      Gtk.ScrolledWindow sidebar {
+        hscrollbar-policy: never;
+
+        Gtk.Box {
+          orientation: vertical;
+          spacing: 12;
+          width-request: 280;
+
+          Gtk.Label {
+            label: "Connected displays";
+            xalign: 0;
+            styles ["heading"]
+          }
+
+          Gtk.ListBox display_list {
+            selection-mode: single;
+            row-selected => $display_row_selected();
+            styles ["navigation-sidebar"]
+          }
+
+          Gtk.Separator {}
+
+          Gtk.Box output_slot {
+            orientation: vertical;
+          }
+
+          Gtk.Separator {}
+
+          Gtk.Label {
+            label: "Active layout";
+            xalign: 0;
+            styles ["heading"]
+          }
+
+          Gtk.Label active_layout {
+            label: "No displays connected";
+            xalign: 0;
+            ellipsize: end;
+            max-width-chars: 24;
+          }
+
+          Gtk.Button default_button {
+            tooltip-text: "Apply default layout";
+            visible: false;
+            halign: start;
+            clicked => $activate_default();
+            accessibility { label: "Apply default layout"; }
+
+            Gtk.Box {
+              spacing: 6;
+
+              Gtk.Image {
+                icon-name: "edit-undo-symbolic";
+              }
+
+              Gtk.Label {
+                label: "Apply Default";
+              }
+            }
+          }
+
+          Gtk.Button named_layouts_button {
+            sensitive: false;
+            halign: start;
+            clicked => $open_named_layouts();
+
+            Gtk.Box {
+              spacing: 6;
+
+              Gtk.Image named_layouts_icon {
+                icon-name: "list-add-symbolic";
+              }
+
+              Gtk.Label named_layouts_label {
+                label: "Create";
+              }
+            }
+          }
+        }
+      }
+
+      Gtk.Separator {
+        orientation: vertical;
+      }
 
       Gtk.Box {
         orientation: vertical;
@@ -46,7 +132,7 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
         }
 
         Gtk.Label {
-          label: "Select a display to edit it. Drag to rearrange.";
+          label: "Select a display in the sidebar or on the canvas. Drag to rearrange.";
           xalign: 0;
           wrap: true;
           styles ["dim-label"]
@@ -54,33 +140,6 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
 
         Gtk.Frame canvas_frame {
           vexpand: true;
-        }
-      }
-
-      Gtk.ScrolledWindow {
-        hscrollbar-policy: never;
-        vexpand: true;
-
-        Gtk.Box {
-          orientation: vertical;
-          spacing: 16;
-          width-request: 280;
-
-          Gtk.Label {
-            label: "Selected display";
-            xalign: 0;
-            styles ["heading"]
-          }
-
-          Gtk.Box output_slot {
-            orientation: vertical;
-          }
-
-          Gtk.Separator {}
-
-          Gtk.Box layout_slot {
-            orientation: vertical;
-          }
         }
       }
     }
@@ -95,9 +154,22 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
       }
 
       Gtk.Button apply_button {
-        label: "Apply changes";
         clicked => $apply();
+        tooltip-text: "Apply this arrangement and save it as the default";
         styles ["suggested-action"]
+        accessibility { label: "Save as Default"; }
+
+        Gtk.Box {
+          spacing: 6;
+
+          Gtk.Image {
+            icon-name: "object-select-symbolic";
+          }
+
+          Gtk.Label {
+            label: "Save as Default";
+          }
+        }
       }
     }
   }

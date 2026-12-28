@@ -134,6 +134,7 @@ def mock_system(tmp_path: Path) -> Iterator[DisplaySystem]:
         sockets = Path(socket_dir)
         config = tmp_path / "config"
         environment = os.environ | {
+            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={sockets / 'no-session-bus'}",
             "MOCK_HYPRLAND_DIR": str(sockets),
             "HYPRDISPLAY_EVENT_SOCKET": str(sockets / "events.sock"),
             "HYPRDISPLAY_IPC_SOCKET": str(sockets / "hyprdisplay.sock"),
@@ -151,13 +152,13 @@ def mock_system(tmp_path: Path) -> Iterator[DisplaySystem]:
             system.wait_for((sockets / "events.sock").exists, "mock to start")
             yield system
         finally:
-            stop_process(mock)
+            try:
+                system.stop_daemon()
+            finally:
+                stop_process(mock)
 
 
 @pytest.fixture
-def display_system(mock_system: DisplaySystem) -> Iterator[DisplaySystem]:
-    try:
-        mock_system.start_daemon()
-        yield mock_system
-    finally:
-        mock_system.stop_daemon()
+def display_system(mock_system: DisplaySystem) -> DisplaySystem:
+    mock_system.start_daemon()
+    return mock_system

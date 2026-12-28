@@ -6,7 +6,7 @@ import pytest
 from core_model.display import Display
 from core_model.layout import CustomLayoutKey, Layout
 from daemon.layouts.files import read_named_layouts, write_named_layouts
-from daemon.layouts.service import delete_named, save_named
+from daemon.layouts.service import ProfileSession, delete_named, save_named
 
 
 def test_named_layout_deletion_only_affects_the_connected_monitor_set(
@@ -23,6 +23,7 @@ def test_named_layout_deletion_only_affects_the_connected_monitor_set(
 
     names = delete_named(
         key,
+        session=ProfileSession(),
         hyprctl="hyprctl",
         layout_path=tmp_path / "layouts.json",
     )

@@ -29,9 +29,15 @@ class Failure:
 class Window(Gtk.ApplicationWindow):
     __gtype_name__ = "HyprdisplayWindow"
 
+    sidebar: Gtk.ScrolledWindow = Gtk.Template.Child()
     canvas_frame: Gtk.Frame = Gtk.Template.Child()
+    display_list: Gtk.ListBox = Gtk.Template.Child()
     output_slot: Gtk.Box = Gtk.Template.Child()
-    layout_slot: Gtk.Box = Gtk.Template.Child()
+    active_layout: Gtk.Label = Gtk.Template.Child()
+    default_button: Gtk.Button = Gtk.Template.Child()
+    named_layouts_button: Gtk.Button = Gtk.Template.Child()
+    named_layouts_icon: Gtk.Image = Gtk.Template.Child()
+    named_layouts_label: Gtk.Label = Gtk.Template.Child()
     message: Gtk.Label = Gtk.Template.Child()
     apply_button: Gtk.Button = Gtk.Template.Child()
 
@@ -47,19 +53,21 @@ class Window(Gtk.ApplicationWindow):
         self.layout_controller = layout
         self.canvas = LayoutCanvas(canvas, self.select)
         self.output_view = OutputSettingsView(output, self.canvas.queue_draw)
-        self.layout_view = LayoutSettingsView(self.load, self.save, self.delete)
+        self.layout_view = LayoutSettingsView(self, self.activate_profile, self.save, self.delete)
         self.canvas_frame.set_child(self.canvas)
         self.output_slot.append(self.output_view)
-        self.layout_slot.append(self.layout_view)
         self.refresh()
 
-    def execute[T](self, operation: Callable[..., T], *args: object) -> Success[T] | Failure:
+    def execute[T](
+        self, operation: Callable[..., T], *args: object, status: Gtk.Label | None = None
+    ) -> Success[T] | Failure:
+        message = self.message if status is None else status
         try:
             result = operation(*args)
         except (OSError, ValueError, KeyError) as error:
-            self.message.set_text(str(error) or error.__class__.__name__)
+            message.set_text(str(error) or error.__class__.__name__)
             return Failure(error)
-        self.message.set_text("")
+        message.set_text("")
         return Success(result)
 
     def select(self, index: int | None) -> None:
@@ -67,16 +75,33 @@ class Window(Gtk.ApplicationWindow):
         self.canvas_controller.select(None)
         self.output_view.show_output(index)
         self.canvas_controller.select(index)
+        row = self.display_list.get_row_at_index(index) if index is not None else None
+        self.display_list.select_row(row)
         self.canvas.queue_draw()
+
+    @Gtk.Template.Callback()
+    def display_row_selected(self, _: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
+        index = row.get_index() if row is not None else None
+        if index != self.canvas_controller.model.selected:
+            self.select(index)
 
     @Gtk.Template.Callback()
     def refresh(self, *_: object) -> None:
         result = self.execute(self.layout_controller.refresh)
         if isinstance(result, Failure):
             return
-        self.layout_view.set_layouts(result.value)
-        self.select(0 if self.layout_controller.model.drafts else None)
-        if not self.layout_controller.model.drafts:
+        self.show_layouts(result.value.names)
+        drafts = self.layout_controller.model.drafts
+        active = result.value.active
+        self.active_layout.set_text((active or "Default") if drafts else "No displays connected")
+        self.active_layout.set_tooltip_text(active)
+        self.default_button.set_visible(active is not None)
+        self.named_layouts_button.set_sensitive(bool(drafts))
+        self.display_list.remove_all()
+        for draft in drafts:
+            self.display_list.append(Gtk.Label(label=draft.display["connector"], xalign=0))
+        self.select(0 if drafts else None)
+        if not drafts:
             self.message.set_text("No monitors connected")
 
     @Gtk.Template.Callback()
@@ -84,17 +109,35 @@ class Window(Gtk.ApplicationWindow):
         if isinstance(self.execute(self.layout_controller.apply), Success):
             self.refresh()
 
-    def save(self, name: str) -> None:
-        result = self.execute(self.layout_controller.save, name)
-        if isinstance(result, Success):
-            self.layout_view.set_layouts(result.value)
+    @Gtk.Template.Callback()
+    def open_named_layouts(self, _: Gtk.Button) -> None:
+        self.layout_view.open()
 
-    def load(self, name: str) -> None:
-        if isinstance(self.execute(self.layout_controller.load, name), Success):
-            self.select(self.canvas_controller.model.selected)
-            self.message.set_text("Layout loaded. Select Apply to use it.")
+    def show_layouts(self, names: list[str]) -> None:
+        self.layout_view.set_layouts(names)
+        self.named_layouts_label.set_text("Switch profile" if names else "Create")
+        self.named_layouts_icon.set_from_icon_name(
+            "view-list-symbolic" if names else "list-add-symbolic"
+        )
+
+    def save(self, name: str) -> None:
+        result = self.execute(self.layout_controller.save, name, status=self.layout_view.message)
+        if isinstance(result, Success):
+            self.show_layouts(result.value)
+            self.layout_view.close()
+
+    @Gtk.Template.Callback()
+    def activate_default(self, _: Gtk.Button) -> None:
+        self.activate_profile(None)
+
+    def activate_profile(self, name: str | None) -> None:
+        status = self.layout_view.message if name is not None else self.message
+        result = self.execute(self.layout_controller.activate, name, status=status)
+        if isinstance(result, Success):
+            self.layout_view.close()
+            self.refresh()
 
     def delete(self, name: str) -> None:
-        result = self.execute(self.layout_controller.delete, name)
+        result = self.execute(self.layout_controller.delete, name, status=self.layout_view.message)
         if isinstance(result, Success):
-            self.layout_view.set_layouts(result.value)
+            self.show_layouts(result.value)

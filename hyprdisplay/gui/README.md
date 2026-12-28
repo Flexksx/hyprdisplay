@@ -12,9 +12,19 @@ user-facing capability:
 
 The slices share `layout_editor`, which owns the editable draft and its selection state. `daemon_client.py` handles IPC,
 and `main.py` connects the model, controllers, and window. The window composes the views and reports
-errors. Apply sends the draft to the daemon and saves it as the automatic, nameless layout for
-the current monitors. Named layouts are optional snapshots for that same set of monitors. Loading
-a named layout changes the draft. Refresh replaces it with the current daemon state.
+errors. **Save as Default** applies the draft and saves it as the layout to restore for the
+current set of connected monitors. The set includes monitors a profile disables.
+**Switch profile** opens the picker and lets you apply a saved arrangement without changing
+Default. Use **Create** to save your first profile, or **Apply Default** to switch back.
+Reconnects and daemon restarts restore Default for the connected set. Refresh replaces the
+draft with the current daemon state.
+
+The daemon also publishes a tray menu on sessions with a StatusNotifier host. The menu lists
+**Apply default layout** first, followed by the saved profiles for the connected monitors.
+
+The GUI uses the system's GTK 4 theme and symbolic icon theme. It does not override either.
+GTK 4 reads user CSS from `$XDG_CONFIG_HOME/gtk-4.0/gtk.css` (or
+`~/.config/gtk-4.0/gtk.css` if `XDG_CONFIG_HOME` is unset).
 
 GUI settings use the same `HYPRDISPLAY_IPC_SOCKET` override as the daemon. The default is
 `$XDG_RUNTIME_DIR/hyprdisplay.sock`. Set `HYPRDISPLAY_GUI_TIMEOUT` to change the socket timeout
@@ -39,7 +49,7 @@ interaction test without a graphical session.
 ## UI states
 
 The features hold independent state. The editor uses `NotLoaded`, `Unselected`, and `Selected`;
-the canvas uses `Idle` and `Dragging`; saved layouts use `NoLayouts` and `SavedLayouts`.
+the canvas uses `Idle` and `Dragging`.
 Operation results use `Success` and `Failure`. The GUI does not use asynchronous loading states: requests run
 synchronously, and a failed request leaves the previous draft and saved-layout list available.
 
@@ -51,11 +61,11 @@ synchronously, and a failed request leaves the previous draft and saved-layout l
 - Output settings: no selection, or settings for the selected display. Enabled and disabled
   displays both retain editable settings. The mode must belong to that display, scale must be
   positive and finite, and rotation must be one of the four supported values when edited.
-- Named layouts: an empty list, or names for the connected monitor set. Load and delete use a
-  selected name. Adding a name is optional and saves the current draft as a separate snapshot.
+- Layout profiles: an empty list, or names for the connected monitor set. Switching applies
+  the selected profile without editing Default. Saving a profile stores the current draft.
 - Operations: success carries the result, including an empty result, and failure carries the
-  exception. The message is presentation only. Loading changes the draft; applying sends the draft
-  to the daemon. A failed operation displays an error without claiming success.
+  exception. The message is presentation only. A failed operation displays an error without
+  claiming success.
 
 The daemon checks connected displays and hardware constraints again when applying or saving a
 layout. A valid draft may become stale if the connected displays change after refresh.

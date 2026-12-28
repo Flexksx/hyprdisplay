@@ -13,7 +13,7 @@ from core_model.display import (
 from core_model.layout import ConnectedDisplaysChanged, DefaultLayoutKey, Layout
 from daemon.displays import hyprland
 from daemon.layouts.files import read_default_layouts, write_default_layouts
-from daemon.layouts.service import LayoutApplied, apply, reposition
+from daemon.layouts.service import LayoutApplied, ProfileSession, apply, reposition
 
 
 def test_apply_rejects_replaced_display_before_running_effects(
@@ -28,6 +28,7 @@ def test_apply_rejects_replaced_display_before_running_effects(
 
     outcome = apply(
         requested,
+        session=ProfileSession(),
         hyprctl="hyprctl",
         layout_path=layout_path,
     )
@@ -48,6 +49,7 @@ def test_apply_can_disable_all_displays(
 
     outcome = apply(
         requested,
+        session=ProfileSession(),
         hyprctl="hyprctl",
         layout_path=layout_path,
     )
@@ -70,6 +72,7 @@ def test_apply_rejects_unsupported_mode_before_running_effects(
 
     outcome = apply(
         requested,
+        session=ProfileSession(),
         hyprctl="hyprctl",
         layout_path=layout_path,
     )
@@ -118,6 +121,7 @@ def test_apply_leaves_displays_untouched_when_remembered_layouts_cannot_be_read(
     with pytest.raises(IsADirectoryError):
         apply(
             requested,
+            session=ProfileSession(),
             hyprctl="hyprctl",
             layout_path=layout_path,
         )

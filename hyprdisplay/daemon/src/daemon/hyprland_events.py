@@ -10,6 +10,7 @@ from core_model.layout import (
     DisplayRemoved,
 )
 from daemon.layouts import service as layouts
+from daemon.layouts.service import ProfileSession
 from daemon.settings import Settings
 
 
@@ -17,14 +18,15 @@ def listen(
     connection: socket.socket,
     lock: threading.RLock,
     settings: Settings,
+    session: ProfileSession,
 ) -> None:
     with connection.makefile(encoding="utf-8") as stream:
         for event in stream:
             with lock:
-                _handle_event(event, settings)
+                _handle_event(event, settings, session)
 
 
-def _handle_event(event: str, settings: Settings) -> None:
+def _handle_event(event: str, settings: Settings, session: ProfileSession) -> None:
     name, separator, connector = event.rstrip("\n").partition(">>")
     if separator and name == "monitoradded":
         logging.info("Monitor connected: %s", connector)
@@ -36,7 +38,7 @@ def _handle_event(event: str, settings: Settings) -> None:
         return
 
     outcome = layouts.handle_display_setup_change(
-        change, hyprctl=settings.hyprctl, layout_path=settings.layout_path
+        change, session=session, hyprctl=settings.hyprctl, layout_path=settings.layout_path
     )
     match outcome:
         case None:

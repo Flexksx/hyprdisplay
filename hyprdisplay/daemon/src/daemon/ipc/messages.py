@@ -42,6 +42,7 @@ class Action(StrEnum):
     APPLY = "apply"
     SAVE = "save"
     LOAD = "load"
+    ACTIVATE = "activate"
     DELETE = "delete"
 
 
@@ -65,13 +66,19 @@ class LoadRequest(BaseModel):
     name: str
 
 
+class ActivateRequest(BaseModel):
+    action: Literal[Action.ACTIVATE]
+    name: str | None
+    keys: list[DisplayKey]
+
+
 class DeleteRequest(BaseModel):
     action: Literal[Action.DELETE]
     name: str
 
 
 type Request = Annotated[
-    StateRequest | ApplyRequest | SaveRequest | LoadRequest | DeleteRequest,
+    StateRequest | ApplyRequest | SaveRequest | LoadRequest | ActivateRequest | DeleteRequest,
     Field(discriminator="action"),
 ]
 REQUEST = TypeAdapter(Request)
@@ -126,6 +133,7 @@ class DisplayPreview(BaseModel):
 class LayoutState(BaseModel):
     displays: list[DisplayState]
     layouts: tuple[str, ...]
+    active_profile: str | None
 
 
 class Success(BaseModel):

@@ -1,0 +1,98 @@
+import asyncio
+import subprocess
+from shutil import which
+
+import pytest
+from dbus_fast import Message, Variant
+from dbus_fast.aio import MessageBus
+from dbus_fast.constants import MessageType
+
+from core_model.display import Display, DisplaySet
+from core_model.layout import CustomLayoutKey, DefaultLayoutKey, LayoutKey
+from daemon.tray import ITEM_PATH, MENU_PATH, WATCHER, Profiles, publish
+
+
+def test_tray_publishes_default_before_named_profiles_and_applies_clicked_layout(
+    display: Display, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = which("dbus-daemon")
+    if executable is None:
+        pytest.skip("Tray test requires a private D-Bus session")
+    with subprocess.Popen(
+        [executable, "--session", "--nofork", "--address=unix:tmpdir=/tmp", "--print-address=1"],
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as daemon:
+        try:
+            assert daemon.stdout is not None
+            address = daemon.stdout.readline().strip()
+            assert address
+            monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", address)
+            asyncio.run(_exercise_tray(DisplaySet.from_displays((display,))))
+        finally:
+            daemon.terminate()
+            daemon.wait(timeout=5)
+
+
+async def _exercise_tray(displays: DisplaySet) -> None:
+    applied: list[tuple[LayoutKey, DisplaySet]] = []
+    profiles = Profiles(displays, ("Gaming", "Work"), None)
+
+    def activate(key: LayoutKey, expected: DisplaySet) -> None:
+        applied.append((key, expected))
+
+    watcher = await MessageBus().connect()
+    registered = asyncio.Future[str]()
+
+    def register(message: Message) -> Message | None:
+        if message.interface != WATCHER or message.member != "RegisterStatusNotifierItem":
+            return None
+        assert message.body == [ITEM_PATH]
+        assert message.sender is not None
+        if not registered.done():
+            registered.set_result(message.sender)
+        return Message.new_method_return(message)
+
+    watcher.add_message_handler(register)
+    await watcher.request_name(WATCHER)
+    tray = asyncio.create_task(publish(lambda: profiles, activate))
+    try:
+        destination = await asyncio.wait_for(registered, timeout=5)
+        model = await watcher.call(
+            Message(
+                destination=destination,
+                path=MENU_PATH,
+                interface="com.canonical.dbusmenu",
+                member="GetLayout",
+                signature="iias",
+                body=[0, -1, ["label"]],
+            )
+        )
+        assert model is not None
+        assert model.message_type == MessageType.METHOD_RETURN, model.body
+        children = model.body[1][2]
+        assert [child.value[1]["label"].value for child in children] == [
+            "Apply default layout",
+            "Gaming",
+            "Work",
+        ]
+
+        for child in children[:2]:
+            response = await watcher.call(
+                Message(
+                    destination=destination,
+                    path=MENU_PATH,
+                    interface="com.canonical.dbusmenu",
+                    member="Event",
+                    signature="isvu",
+                    body=[child.value[0], "clicked", Variant("i", 0), 0],
+                )
+            )
+            assert response is not None
+            assert response.message_type == MessageType.METHOD_RETURN, response.body
+
+        assert applied == [(DefaultLayoutKey.KEY, displays), (CustomLayoutKey("Gaming"), displays)]
+    finally:
+        tray.cancel()
+        await asyncio.gather(tray, return_exceptions=True)
+        watcher.disconnect()

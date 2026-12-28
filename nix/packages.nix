@@ -37,8 +37,8 @@
       pyproject = true;
       src = source ../hyprdisplay/daemon [];
       build-system = [python.hatchling];
-      dependencies = [config.packages.core-model python.pydantic python.pydantic-settings];
-      nativeCheckInputs = [python.pytestCheckHook];
+      dependencies = [config.packages.core-model python.dbus-fast python.pydantic python.pydantic-settings];
+      nativeCheckInputs = [python.pytestCheckHook pkgs.dbus];
       pythonImportsCheck = ["daemon"];
       meta = {
         mainProgram = "hyprdisplay-daemon";

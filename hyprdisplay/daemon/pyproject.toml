@@ -3,6 +3,7 @@ name = "daemon"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "dbus-fast>=4",
     "hyprdisplay-core-model",
     "pydantic>=2",
     "pydantic-settings>=2.12",
@@ -38,7 +39,7 @@ include_external_packages = true
 name = "Daemon entry points depend on capability packages"
 type = "layers"
 containers = ["daemon"]
-layers = ["main", "ipc | hyprland_events", "layouts", "displays", "settings"]
+layers = ["main", "ipc | hyprland_events | tray", "layouts", "displays", "settings"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]

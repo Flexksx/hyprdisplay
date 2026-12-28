@@ -14,6 +14,72 @@ def request(system: DisplaySystem, action: str, **values: object) -> dict[str, A
         return json.loads(connection.makefile(encoding="utf-8").readline())
 
 
+def test_profiles_switch_without_replacing_the_default_and_reset_on_reconnect_or_restart(
+    mock_system: DisplaySystem,
+) -> None:
+    system = mock_system
+    main = monitor("DP-1", "main")
+    secondary = monitor("DP-2", "secondary").model_copy(update={"x": 1920})
+    system.connect(main)
+    system.connect(secondary)
+    system.start_daemon()
+    system.wait_for((system.sockets / "hyprdisplay.sock").exists, "IPC server")
+    displays = request(system, "state")["result"]["displays"]
+    keys = [display["key"] for display in displays]
+    profile = [
+        {
+            "key": display["key"],
+            "x": display["settings"]["position"]["x"],
+            "y": 0,
+            "mode": display["available_modes"][-1],
+            "enabled": display["connector"] == "DP-1",
+            "scale": {"value": 1.0},
+            "rotation": 0,
+        }
+        for display in displays
+    ]
+    assert request(system, "save", name="Gaming", displays=profile) == {"result": None}
+
+    assert request(system, "activate", name="Gaming", keys=keys[:1]) == {
+        "error": "Connected displays have changed; refresh and try again"
+    }
+    assert request(system, "activate", name="Gaming", keys=keys) == {"result": None}
+    state = request(system, "state")["result"]
+    assert state["active_profile"] == "Gaming"
+    assert {d.name: d.disabled for d in system.monitors()} == {"DP-1": False, "DP-2": True}
+    assert request(system, "activate", name=None, keys=keys) == {"result": None}
+    assert sorted((d.name, d.width, d.disabled) for d in system.monitors()) == [
+        ("DP-1", 1920, False),
+        ("DP-2", 1920, False),
+    ]
+
+    assert request(system, "activate", name="Gaming", keys=keys) == {"result": None}
+    system.disconnect("DP-2")
+    system.wait_for(
+        lambda: request(system, "state")["result"]["active_profile"] is None,
+        "Default on the remaining monitors",
+    )
+    system.connect(secondary)
+    system.wait_for(
+        lambda: (
+            sorted((d.name, d.width, d.disabled) for d in system.monitors())
+            == [("DP-1", 1920, False), ("DP-2", 1920, False)]
+        ),
+        "Default restored on reconnect",
+    )
+    assert request(system, "state")["result"]["active_profile"] is None
+
+    assert request(system, "activate", name="Gaming", keys=keys) == {"result": None}
+    system.stop_daemon()
+    system.start_daemon()
+    system.wait_for((system.sockets / "hyprdisplay.sock").exists, "IPC restart")
+    assert request(system, "state")["result"]["active_profile"] is None
+    assert sorted((d.name, d.width, d.disabled) for d in system.monitors()) == [
+        ("DP-1", 1920, False),
+        ("DP-2", 1920, False),
+    ]
+
+
 def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
     system = display_system
     system.wait_for((system.sockets / "hyprdisplay.sock").exists, "IPC server")

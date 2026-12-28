@@ -4,6 +4,7 @@ import socket
 import threading
 
 from core_model.display import Position
+from daemon import tray
 from daemon.hyprland_events import listen
 from daemon.ipc import Server
 from daemon.layouts import service as layouts
@@ -29,15 +30,22 @@ def main() -> None:
         return
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     lock = threading.RLock()
+    session = layouts.ProfileSession()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.connect(str(settings.event_socket_path()))
-        with Server(settings, lock) as server:
+        with Server(settings, lock, session) as server:
             layouts.initialize(hyprctl=settings.hyprctl, layout_path=settings.layout_path)
             logging.info("GUI socket listening at %s", settings.ipc_socket)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
+            threading.Thread(
+                target=tray.run,
+                args=(settings, session, lock),
+                name="hyprdisplay-tray",
+                daemon=True,
+            ).start()
             try:
-                listen(connection, lock, settings)
+                listen(connection, lock, settings, session)
             finally:
                 server.shutdown()
                 thread.join()

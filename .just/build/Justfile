@@ -4,16 +4,19 @@ set working-directory := "../.."
 default:
     just --list --justfile {{source_file()}}
 
-all: core daemon gui mock
+all: core protocol daemon gui mock
 
 core:
     uv build --package hyprdisplay-core-model
 
+protocol:
+    uv build --package hyprdisplay-protocol
+
 daemon:
-    uv build --package daemon
+    uv build --package hyprdisplay-daemon
 
 gui:
-    uv build --package gui
+    uv build --package hyprdisplay-gui
 
 mock:
     uv build --package mock

@@ -25,13 +25,22 @@
       build-system = [python.hatchling];
       pythonImportsCheck = ["core_model"];
     };
+    packages.hyprdisplay-protocol = python.buildPythonPackage {
+      pname = "hyprdisplay-protocol";
+      version = "0.1.0";
+      pyproject = true;
+      src = source ../hyprdisplay/protocol [];
+      build-system = [python.hatchling];
+      dependencies = [config.packages.hyprdisplay-core-model python.pydantic];
+      pythonImportsCheck = ["protocol"];
+    };
     packages.hyprdisplay-daemon = python.buildPythonApplication {
       pname = "hyprdisplay-daemon";
       version = "0.1.0";
       pyproject = true;
       src = source ../hyprdisplay/daemon [];
       build-system = [python.hatchling];
-      dependencies = [config.packages.hyprdisplay-core-model python.dbus-fast python.pydantic python.pydantic-settings];
+      dependencies = [config.packages.hyprdisplay-core-model config.packages.hyprdisplay-protocol python.dbus-fast python.pydantic python.pydantic-settings];
       pythonImportsCheck = ["daemon"];
       postInstall = ''
         install -Dm644 ${icon} "$out/share/icons/hicolor/256x256/apps/hyprdisplay.png"
@@ -52,7 +61,7 @@
         ../hyprdisplay/gui/hyprdisplay.png
       ];
       build-system = [python.hatchling];
-      dependencies = [config.packages.hyprdisplay-core-model python.pygobject3 python.pycairo python.pydantic-settings];
+      dependencies = [config.packages.hyprdisplay-core-model config.packages.hyprdisplay-protocol python.pygobject3 python.pycairo python.pydantic python.pydantic-settings];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection pkgs.blueprint-compiler];
       buildInputs = [pkgs.gtk4];
       pythonImportsCheck = ["gui.main"];

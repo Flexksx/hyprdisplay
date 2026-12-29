@@ -5,7 +5,7 @@ from pydantic import TypeAdapter
 
 from core_model.display import DisplayKey
 from core_model.layout import CustomLayoutKey, DefaultLayoutKey, Layout, LayoutKey
-from daemon.display_payload import DisplaySettingsPayload, decode_settings, encode_settings
+from protocol import DisplaySettingsPayload, decode_settings, encode_settings
 
 
 @dataclass(frozen=True, slots=True)

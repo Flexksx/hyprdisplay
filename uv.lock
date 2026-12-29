@@ -7,6 +7,7 @@ members = [
     "hyprdisplay-core-model",
     "hyprdisplay-daemon",
     "hyprdisplay-gui",
+    "hyprdisplay-protocol",
     "mock",
 ]
 
@@ -236,6 +237,7 @@ source = { editable = "hyprdisplay/daemon" }
 dependencies = [
     { name = "dbus-fast" },
     { name = "hyprdisplay-core-model" },
+    { name = "hyprdisplay-protocol" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
@@ -251,6 +253,7 @@ dev = [
 requires-dist = [
     { name = "dbus-fast", specifier = ">=4" },
     { name = "hyprdisplay-core-model", editable = "hyprdisplay/core-model" },
+    { name = "hyprdisplay-protocol", editable = "hyprdisplay/protocol" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pydantic-settings", specifier = ">=2.12" },
 ]
@@ -268,7 +271,9 @@ version = "0.1.0"
 source = { editable = "hyprdisplay/gui" }
 dependencies = [
     { name = "hyprdisplay-core-model" },
+    { name = "hyprdisplay-protocol" },
     { name = "pycairo" },
+    { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pygobject" },
 ]
@@ -282,9 +287,38 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "hyprdisplay-core-model", editable = "hyprdisplay/core-model" },
+    { name = "hyprdisplay-protocol", editable = "hyprdisplay/protocol" },
     { name = "pycairo", specifier = ">=1.27" },
+    { name = "pydantic", specifier = ">=2" },
     { name = "pydantic-settings", specifier = ">=2.12" },
     { name = "pygobject", specifier = ">=3.50" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "import-linter", specifier = ">=2.17" },
+    { name = "pytest", specifier = ">=9.1" },
+]
+
+[[package]]
+name = "hyprdisplay-protocol"
+version = "0.1.0"
+source = { editable = "hyprdisplay/protocol" }
+dependencies = [
+    { name = "hyprdisplay-core-model" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "import-linter" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "hyprdisplay-core-model", editable = "hyprdisplay/core-model" },
+    { name = "pydantic", specifier = ">=2" },
 ]
 
 [package.metadata.requires-dev]

@@ -4,6 +4,7 @@ dev = ["ruff>=0.16", "ty>=0.0.77"]
 [tool.uv.workspace]
 members = [
     "hyprdisplay/core-model",
+    "hyprdisplay/protocol",
     "hyprdisplay/daemon",
     "hyprdisplay/gui",
     "tools/mock-hyprland",
@@ -11,6 +12,7 @@ members = [
 
 [tool.uv.sources]
 hyprdisplay-core-model = { workspace = true }
+hyprdisplay-protocol = { workspace = true }
 
 [tool.ruff]
 extend = "ruff.toml"

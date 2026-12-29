@@ -1,53 +1,124 @@
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 
 from core_model import DisplayScale, Rotation
+from core_model.display import (
+    Display,
+    DisplayKey,
+    DisplayMode,
+    DisplaySettings,
+    Position,
+)
+from core_model.layout import CustomLayoutKey
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class DisplayChange:
     x: int
     y: int
-    mode: int | None
+    mode: DisplayMode
     enabled: bool
     scale: DisplayScale
     rotation: Rotation
 
+    def to_settings(self) -> DisplaySettings:
+        return DisplaySettings(
+            mode=self.mode,
+            position=Position(self.x, self.y),
+            scale=self.scale,
+            rotation=self.rotation,
+            enabled=self.enabled,
+        )
 
-@dataclass
+
+@dataclass(frozen=True, slots=True)
 class DisplayDraft:
-    display: dict[str, Any]
+    display: Display
     change: DisplayChange
 
+    def __post_init__(self) -> None:
+        live_mode = self.display.settings.mode
+        if self.change.mode not in self.display.available_modes and self.change.mode != live_mode:
+            raise ValueError("Display mode is not available for this display")
+
     @property
-    def mode(self) -> dict[str, Any]:
-        index = self.change.mode
-        if index is None:
-            return self.display["settings"]["mode"]
-        return self.display["available_modes"][index]
+    def key(self) -> DisplayKey:
+        return self.display.key
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
+class NonEmptyDrafts:
+    items: tuple[DisplayDraft, ...]
+
+    def __post_init__(self) -> None:
+        if not self.items:
+            raise ValueError("Draft list must not be empty")
+
+
+@dataclass(frozen=True, slots=True)
+class Unselected:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Selected:
+    index: int
+
+
+type Selection = Unselected | Selected
+
+
+@dataclass(frozen=True, slots=True)
+class DefaultTarget:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class NamedTarget:
+    key: CustomLayoutKey
+
+
+type LayoutTarget = DefaultTarget | NamedTarget
+
+
+@dataclass(frozen=True, slots=True)
 class NotLoaded:
     pass
 
 
-@dataclass(frozen=True)
-class Unselected:
-    drafts: tuple[DisplayDraft, ...]
+@dataclass(frozen=True, slots=True)
+class NoDisplays:
+    pass
 
 
-@dataclass(frozen=True)
-class Selected:
-    drafts: tuple[DisplayDraft, ...]
-    index: int
+@dataclass(frozen=True, slots=True)
+class Editing:
+    drafts: NonEmptyDrafts
+    layouts: tuple[CustomLayoutKey, ...]
+    target: LayoutTarget
+    selection: Selection
+    baseline: NonEmptyDrafts
 
     def __post_init__(self) -> None:
-        if not 0 <= self.index < len(self.drafts):
+        if isinstance(self.selection, Selected) and not 0 <= self.selection.index < len(
+            self.drafts.items
+        ):
             raise ValueError("Selected display is no longer available")
+        if tuple(draft.key for draft in self.baseline.items) != tuple(
+            draft.key for draft in self.drafts.items
+        ):
+            raise ValueError("Draft baseline must match the connected displays")
+
+    @property
+    def dirty(self) -> bool:
+        return self.drafts.items != self.baseline.items
+
+    @property
+    def display_keys(self) -> tuple[DisplayKey, ...]:
+        return tuple(draft.key for draft in self.drafts.items)
 
 
-EditorState = NotLoaded | Unselected | Selected
+type EditorState = NotLoaded | NoDisplays | Editing
 
 
 class LayoutModel:
@@ -56,83 +127,130 @@ class LayoutModel:
 
     @property
     def drafts(self) -> tuple[DisplayDraft, ...]:
-        return () if isinstance(self.state, NotLoaded) else self.state.drafts
+        return self.state.drafts.items if isinstance(self.state, Editing) else ()
 
     @property
     def selected(self) -> int | None:
-        return self.state.index if isinstance(self.state, Selected) else None
+        if isinstance(self.state, Editing) and isinstance(self.state.selection, Selected):
+            return self.state.selection.index
+        return None
 
-    def select(self, index: int | None) -> None:
-        if isinstance(self.state, NotLoaded):
-            if index is not None:
-                raise ValueError("Displays have not been loaded")
-            return
-        self.state = (
-            Unselected(self.state.drafts) if index is None else Selected(self.state.drafts, index)
-        )
 
-    def refresh(self, state: dict[str, Any]) -> None:
-        drafts = []
-        for display in state["displays"]:
-            settings = display["settings"]
-            advertised = display["available_modes"]
-            mode = advertised.index(settings["mode"]) if settings["mode"] in advertised else None
-            drafts.append(
-                DisplayDraft(
-                    display,
-                    DisplayChange(
-                        x=settings["position"]["x"],
-                        y=settings["position"]["y"],
-                        mode=mode,
-                        enabled=display["enabled"],
-                        scale=DisplayScale(**settings["scale"]),
-                        rotation=Rotation(settings["rotation"]),
-                    ),
-                )
-            )
-        self.state = Unselected(tuple(drafts))
+def draft_from_display(display: Display) -> DisplayDraft:
+    settings = display.settings
+    return DisplayDraft(
+        display,
+        DisplayChange(
+            x=settings.position.x,
+            y=settings.position.y,
+            mode=settings.mode,
+            enabled=settings.enabled,
+            scale=settings.scale,
+            rotation=settings.rotation,
+        ),
+    )
 
-    def load(self, changes: list[dict[str, Any]]) -> None:
-        by_connector = {item["connector"]: item for item in changes}
-        if len(by_connector) != len(changes) or set(by_connector) != {
-            draft.display["connector"] for draft in self.drafts
-        }:
-            raise ValueError("Display list has changed; refresh and try again")
-        updated = []
-        for draft in self.drafts:
-            change = by_connector[draft.display["connector"]].copy()
-            try:
-                change["mode"] = draft.display["available_modes"].index(change["mode"])
-            except ValueError as error:
-                raise ValueError("Display modes have changed; refresh and try again") from error
-            updated.append(
-                DisplayDraft(
-                    draft.display,
-                    DisplayChange(
-                        x=change["x"],
-                        y=change["y"],
-                        mode=change["mode"],
-                        enabled=change["enabled"],
-                        scale=DisplayScale(**change["scale"]),
-                        rotation=Rotation(change["rotation"]),
-                    ),
-                )
-            )
-        selected = self.selected
-        self.state = (
-            Unselected(tuple(updated)) if selected is None else Selected(tuple(updated), selected)
-        )
 
-    def requested_displays(self) -> list[dict[str, object]]:
-        return [
-            {
-                "key": draft.display["key"],
-                "x": draft.change.x,
-                "y": draft.change.y,
-                "enabled": draft.change.enabled,
-                "rotation": draft.change.rotation.value,
-                "scale": {"value": draft.change.scale.value},
-                "mode": draft.mode,
-            }
-            for draft in self.drafts
-        ]
+def load_state(
+    displays: Iterable[Display],
+    layouts: tuple[CustomLayoutKey, ...],
+    active: CustomLayoutKey | None,
+) -> NoDisplays | Editing:
+    drafts = tuple(draft_from_display(display) for display in displays)
+    if not drafts:
+        return NoDisplays()
+    non_empty = NonEmptyDrafts(drafts)
+    return Editing(
+        drafts=non_empty,
+        layouts=layouts,
+        target=DefaultTarget() if active is None else NamedTarget(active),
+        selection=Unselected(),
+        baseline=non_empty,
+    )
+
+
+def editing_of(state: EditorState) -> Editing | None:
+    return state if isinstance(state, Editing) else None
+
+
+def selected_draft(state: EditorState) -> DisplayDraft | None:
+    if isinstance(state, Editing) and isinstance(state.selection, Selected):
+        return state.drafts.items[state.selection.index]
+    return None
+
+
+def select(state: EditorState, index: int | None) -> EditorState:
+    match state:
+        case Editing():
+            selection: Selection = Unselected() if index is None else Selected(index)
+            return replace(state, selection=selection)
+        case NoDisplays():
+            if index is None:
+                return state
+            raise ValueError("No displays are connected")
+        case NotLoaded():
+            if index is None:
+                return state
+            raise ValueError("Displays have not been loaded")
+    raise AssertionError("Unhandled editor state")
+
+
+def _update_selected(
+    state: EditorState, update: Callable[[DisplayDraft], DisplayDraft]
+) -> EditorState:
+    match state:
+        case Editing() as editing:
+            match editing.selection:
+                case Selected(index=index):
+                    items = list(editing.drafts.items)
+                    items[index] = update(items[index])
+                    return replace(editing, drafts=NonEmptyDrafts(tuple(items)))
+                case Unselected():
+                    raise ValueError("No display is selected")
+        case NoDisplays() | NotLoaded():
+            raise ValueError("No display is selected")
+    raise AssertionError("Unhandled editor state")
+
+
+def move_selected(state: EditorState, x: int, y: int) -> EditorState:
+    def moved(draft: DisplayDraft) -> DisplayDraft:
+        return replace(draft, change=replace(draft.change, x=x, y=y))
+
+    return _update_selected(state, moved)
+
+
+def set_selected_mode(state: EditorState, mode: DisplayMode) -> EditorState:
+    def changed(draft: DisplayDraft) -> DisplayDraft:
+        return replace(draft, change=replace(draft.change, mode=mode))
+
+    return _update_selected(state, changed)
+
+
+def set_selected_enabled(state: EditorState, *, enabled: bool) -> EditorState:
+    def changed(draft: DisplayDraft) -> DisplayDraft:
+        return replace(draft, change=replace(draft.change, enabled=enabled))
+
+    return _update_selected(state, changed)
+
+
+def set_selected_scale(state: EditorState, scale: DisplayScale) -> EditorState:
+    def changed(draft: DisplayDraft) -> DisplayDraft:
+        return replace(draft, change=replace(draft.change, scale=scale))
+
+    return _update_selected(state, changed)
+
+
+def set_selected_rotation(state: EditorState, rotation: Rotation) -> EditorState:
+    def changed(draft: DisplayDraft) -> DisplayDraft:
+        return replace(draft, change=replace(draft.change, rotation=rotation))
+
+    return _update_selected(state, changed)
+
+
+def with_layouts(state: EditorState, layouts: tuple[CustomLayoutKey, ...]) -> EditorState:
+    match state:
+        case Editing():
+            return replace(state, layouts=layouts)
+        case NoDisplays() | NotLoaded():
+            raise ValueError("Displays have not been loaded")
+    raise AssertionError("Unhandled editor state")

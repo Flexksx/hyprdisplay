@@ -3,19 +3,35 @@ from typing import cast
 
 import gi
 import pytest
+from helpers import FakeSender, display, mode, state_reply
+from pydantic import BaseModel
 
+from core_model import DisplayScale
 from gui.layout_editor import LayoutModel
 from gui.layout_settings.controller import LayoutSettingsController
 from gui.main import follow_system_color_scheme
 from gui.output_settings.controller import OutputSettingsController
 from gui.outputs_canvas.controller import OutputsCanvasController
+from gui.outputs_canvas.geometry import layout_geometry
 from gui.window import Window
+from protocol import (
+    Acknowledgement,
+    ActivateRequest,
+    ApplyNamedRequest,
+    ApplyRequest,
+    DeleteRequest,
+    Failure,
+    FailureCode,
+    LayoutNamesReply,
+    MonitorPlacementPayload,
+    Request,
+    SaveRequest,
+    StateRequest,
+)
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gtk  # noqa: E402  # ty: ignore[missing-module-member]
-
-MODE = {"width": {"value": 1920}, "height": {"value": 1080}, "refresh_rate": {"hertz": 60}}
 
 
 @pytest.fixture(scope="module")
@@ -25,6 +41,32 @@ def gtk_app() -> Gtk.Application:
     app = Gtk.Application()
     assert app.register()
     return app
+
+
+type Confirmation = Callable[[str, str, str, Callable[[], None]], None]
+
+
+def build_window(
+    app: Gtk.Application,
+    sender: FakeSender,
+    *,
+    confirm: Confirmation | None = None,
+) -> tuple[Window, LayoutModel]:
+    model = LayoutModel()
+    if confirm is None:
+
+        def accept(title: str, detail: str, action_label: str, then: Callable[[], None]) -> None:
+            then()
+
+        confirm = accept
+    window = Window(
+        app,
+        OutputsCanvasController(model),
+        OutputSettingsController(model),
+        LayoutSettingsController(model, sender),
+        confirm=confirm,
+    )
+    return window, model
 
 
 def test_gui_follows_system_dark_and_light_preferences(gtk_app: Gtk.Application) -> None:
@@ -78,58 +120,42 @@ def test_color_scheme_update_ignores_reentrant_scheme_notification() -> None:
     assert settings.values[dark_preference] is True
 
 
-def _monitor(connector: str) -> dict[str, object]:
-    return {
-        "connector": connector,
-        "key": {"serial": connector},
-        "available_modes": [MODE],
-        "settings": {
-            "mode": MODE,
-            "position": {"x": 0, "y": 0},
-            "scale": {"value": 1.0},
-            "rotation": 0,
-        },
-        "enabled": True,
-    }
-
-
-def test_mode_dropdown_keeps_an_unadvertised_current_mode_unselected(
+def test_mode_dropdown_keeps_current_unadvertised_mode_selected(
     gtk_app: Gtk.Application,
 ) -> None:
-    advertised = MODE | {"refresh_rate": {"hertz": 120}}
-    monitor = _monitor("DP-1") | {"available_modes": [advertised]}
-    model = LayoutModel()
-
-    def request(_action: str, **_values: object) -> object:
-        return {"displays": [monitor], "layouts": [], "active_profile": None}
-
-    window = Window(
-        gtk_app,
-        OutputsCanvasController(model),
-        OutputSettingsController(model),
-        LayoutSettingsController(model, request),
-    )
+    live = mode(1920, 1080, 60)
+    advertised = mode(1920, 1080, 120)
+    monitor = display("DP-1", modes=(advertised,), live_mode=live)
+    sender = FakeSender(lambda message: state_reply((monitor,)))
+    window, model = build_window(gtk_app, sender)
     try:
         window.present()
 
-        assert window.output_view.mode.get_selected() == 1
-        assert model.requested_displays()[0]["mode"] == MODE
-        window.output_view.mode.set_selected(0)
-        assert model.requested_displays()[0]["mode"] == advertised
+        assert window.output_view.modes == (live, advertised)
+        assert window.output_view.mode.get_selected() == 0
+        window.output_view.mode.set_selected(1)
+
+        assert model.drafts[0].change.mode == advertised
     finally:
         window.destroy()
 
 
 @pytest.mark.parametrize(
-    ("active", "heading", "button_label", "action", "target"),
+    ("active", "heading", "button_label", "expected_type", "target"),
     [
-        (None, "Editing Default layout", "Apply to Default", "apply", {}),
+        (
+            None,
+            "Editing Default layout",
+            "Save to Default layout",
+            ApplyRequest,
+            None,
+        ),
         (
             "Gaming",
-            "Editing named layout: Gaming",
-            "Apply to named layout",
-            "apply_named",
-            {"name": "Gaming"},
+            "Editing layout: Gaming",
+            "Save to Gaming",
+            ApplyNamedRequest,
+            "Gaming",
         ),
     ],
 )
@@ -138,51 +164,69 @@ def test_apply_button_targets_the_layout_being_edited(
     active: str | None,
     heading: str,
     button_label: str,
-    action: str,
-    target: dict[str, str],
+    expected_type: type[BaseModel],
+    target: str | None,
 ) -> None:
-    monitor = _monitor("DP-1")
-    applied: list[tuple[str, dict[str, object]]] = []
+    monitor = display("DP-1")
 
-    def request(action: str, **values: object) -> object:
-        if action == "state":
-            return {"displays": [monitor], "layouts": ["Gaming"], "active_profile": active}
-        applied.append((action, values))
-        return None
+    def handle(message: Request) -> BaseModel:
+        if isinstance(message, StateRequest):
+            return state_reply((monitor,), layouts=("Gaming",), active=active)
+        return Acknowledgement()
 
-    model = LayoutModel()
-    window = Window(
-        gtk_app,
-        OutputsCanvasController(model),
-        OutputSettingsController(model),
-        LayoutSettingsController(model, request),
-    )
+    sender = FakeSender(handle)
+    window, model = build_window(gtk_app, sender)
     try:
         window.present()
         assert window.editing_layout.get_text() == heading
         assert window.apply_label.get_text() == button_label
-        window.output_view.scale.set_value(1.5)
         window.apply_button.emit("clicked")
 
-        assert applied == [
-            (
-                action,
-                {
-                    **target,
-                    "displays": [
-                        {
-                            "key": monitor["key"],
-                            "x": 0,
-                            "y": 0,
-                            "mode": MODE,
-                            "scale": {"value": 1.5},
-                            "rotation": 0,
-                            "enabled": True,
-                        }
-                    ],
-                },
-            )
+        apply_request = next(
+            message
+            for message in sender.messages
+            if isinstance(message, (ApplyRequest, ApplyNamedRequest))
+        )
+        assert isinstance(apply_request, expected_type)
+        assert apply_request.displays == [
+            MonitorPlacementPayload.from_settings(monitor.key, monitor.settings)
         ]
+        if target is not None:
+            assert isinstance(apply_request, ApplyNamedRequest)
+            assert apply_request.name == target
+        assert window.message.get_text() == ""
+        assert model.selected == 0
+    finally:
+        window.destroy()
+
+
+def test_editing_display_settings_marks_draft_dirty_and_refresh_clears_it(
+    gtk_app: Gtk.Application,
+) -> None:
+    monitor = display("DP-1")
+    sender = FakeSender(lambda _: state_reply((monitor,)))
+    confirmations: list[Callable[[], None]] = []
+
+    def confirm(title: str, detail: str, action_label: str, then: Callable[[], None]) -> None:
+        assert title and detail and action_label
+        confirmations.append(then)
+
+    window, model = build_window(gtk_app, sender, confirm=confirm)
+    try:
+        window.present()
+        assert not window.dirty_label.get_visible()
+
+        window.output_view.scale.set_value(1.5)
+
+        assert window.dirty_label.get_visible()
+        assert model.drafts[0].change.scale == DisplayScale(1.5)
+        window.refresh()
+        assert len(confirmations) == 1
+        assert window.dirty_label.get_visible()
+        assert model.drafts[0].change.scale == DisplayScale(1.5)
+        confirmations.pop()()
+        assert not window.dirty_label.get_visible()
+        assert model.drafts[0].change.scale == DisplayScale(1)
     finally:
         window.destroy()
 
@@ -190,19 +234,9 @@ def test_apply_button_targets_the_layout_being_edited(
 def test_display_selected_in_sidebar_can_be_dragged_out_of_overlap(
     gtk_app: Gtk.Application,
 ) -> None:
-    monitors = [_monitor("DP-1"), _monitor("HDMI-A-1"), _monitor("eDP-1")]
-
-    def request(action: str, **_values: object) -> object:
-        assert action == "state"
-        return {"displays": monitors, "layouts": [], "active_profile": None}
-
-    model = LayoutModel()
-    window = Window(
-        gtk_app,
-        OutputsCanvasController(model),
-        OutputSettingsController(model),
-        LayoutSettingsController(model, request),
-    )
+    monitors = (display("DP-1"), display("HDMI-A-1"), display("eDP-1"))
+    sender = FakeSender(lambda _: state_reply(monitors))
+    window, model = build_window(gtk_app, sender)
     try:
         window.present()
         row = window.display_list.get_row_at_index(1)
@@ -210,8 +244,8 @@ def test_display_selected_in_sidebar_can_be_dragged_out_of_overlap(
         window.display_list.select_row(row)
         assert window.output_view.title.get_text() == "HDMI-A-1"
         window.canvas.allocate(600, 400, -1, None)
-        rectangles, _ = window.canvas.rectangles(600, 400)
-        x, y, width, height = rectangles[1]
+        geometry = layout_geometry(model.drafts, 600, 400)
+        x, y, width, height = geometry.rectangles[1]
 
         window.canvas.drag_begin(window.canvas, x + width / 2, y + height / 2)
         window.canvas.drag_update(window.canvas, 3 * width, 0)
@@ -223,32 +257,41 @@ def test_display_selected_in_sidebar_can_be_dragged_out_of_overlap(
         window.destroy()
 
 
-def test_profile_picker_switches_live_without_widening_sidebar(
+def test_canvas_arrow_keys_move_the_selected_display(gtk_app: Gtk.Application) -> None:
+    monitor = display("DP-1")
+    sender = FakeSender(lambda _: state_reply((monitor,)))
+    window, model = build_window(gtk_app, sender)
+    try:
+        window.present()
+
+        moved = window.canvas.key_pressed(window.canvas, Gdk.KEY_Right, 0, Gdk.ModifierType(0))
+
+        assert moved
+        assert model.drafts[0].change.x > 0
+        assert model.drafts[0].change.y == 0
+    finally:
+        window.destroy()
+
+
+def test_named_layout_switches_live_without_widening_sidebar(
     gtk_app: Gtk.Application,
 ) -> None:
     name = "Workstation" * 80
-    monitor = _monitor("DP-1")
+    monitor = display("DP-1")
     names = ["Desk"]
-    switches: list[object] = []
-    active: object = None
+    active: str | None = None
 
-    def request(action: str, **values: object) -> object:
+    def handle(message: Request) -> BaseModel:
         nonlocal active
-        if action == "state":
-            return {"displays": [monitor], "layouts": names, "active_profile": active}
-        assert action == "activate"
-        assert values["keys"] == [monitor["key"]]
-        active = values["name"]
-        switches.append(active)
-        return None
+        if isinstance(message, StateRequest):
+            return state_reply((monitor,), layouts=tuple(names), active=active)
+        assert isinstance(message, ActivateRequest)
+        assert message.keys == [monitor.key]
+        active = message.name
+        return Acknowledgement()
 
-    model = LayoutModel()
-    window = Window(
-        gtk_app,
-        OutputsCanvasController(model),
-        OutputSettingsController(model),
-        LayoutSettingsController(model, request),
-    )
+    sender = FakeSender(handle)
+    window, _model = build_window(gtk_app, sender)
     try:
         window.present()
         width = window.sidebar.measure(Gtk.Orientation.HORIZONTAL, -1)
@@ -265,54 +308,54 @@ def test_profile_picker_switches_live_without_widening_sidebar(
 
         picker.switch_button.emit("clicked")
 
-        assert switches == [name]
+        assert active == name
         assert window.active_layout.get_text() == name
         assert not picker.get_visible()
         assert window.default_button.get_visible()
 
         window.default_button.emit("clicked")
 
-        assert switches == [name, None]
+        assert active is None
         assert window.active_layout.get_text() == "Default"
         assert not window.default_button.get_visible()
+        activations = [
+            message.name for message in sender.messages if isinstance(message, ActivateRequest)
+        ]
+        assert activations == [name, None]
     finally:
         window.destroy()
 
 
 @pytest.mark.parametrize(
     ("error", "saved_names", "launcher_label"),
-    [("", ["Desk"], "Switch profile"), ("Cannot save layout", [], "Create")],
+    [("", ["Desk"], "Saved layouts"), ("Cannot save layout", [], "Save layout")],
 )
 def test_named_layout_create_from_empty_sidebar(
     gtk_app: Gtk.Application, error: str, saved_names: list[str], launcher_label: str
 ) -> None:
-    monitor = _monitor("DP-1")
+    monitor = display("DP-1")
     names: list[str] = []
 
-    def request(action: str, **values: object) -> object:
-        if action == "state":
-            return {"displays": [monitor], "layouts": names, "active_profile": None}
-        assert action == "save"
+    def handle(message: Request) -> BaseModel:
+        if isinstance(message, StateRequest):
+            return state_reply((monitor,), layouts=tuple(names))
+        assert isinstance(message, SaveRequest)
         if error:
-            raise ValueError(error)
-        names.append(str(values["name"]))
-        return None
+            return Failure(code=FailureCode.CONNECTED_DISPLAYS_CHANGED, error=error)
+        names.append(message.name)
+        return LayoutNamesReply(result=tuple(names))
 
-    model = LayoutModel()
-    window = Window(
-        gtk_app,
-        OutputsCanvasController(model),
-        OutputSettingsController(model),
-        LayoutSettingsController(model, request),
-    )
+    sender = FakeSender(handle)
+    window, _model = build_window(gtk_app, sender)
     try:
         window.present()
-        assert window.named_layouts_label.get_text() == "Create"
+        assert window.named_layouts_label.get_text() == "Save layout"
         window.named_layouts_button.emit("clicked")
         picker = window.layout_view
         assert not picker.saved_layouts.get_visible()
         assert not picker.save_button.get_sensitive()
         picker.name.set_text("Desk")
+        assert picker.save_button.get_sensitive()
 
         picker.save_button.emit("clicked")
 
@@ -325,34 +368,85 @@ def test_named_layout_create_from_empty_sidebar(
         window.destroy()
 
 
-def test_deleting_last_named_layout_restores_create_action(gtk_app: Gtk.Application) -> None:
-    monitor = _monitor("DP-1")
+def test_deleting_last_named_layout_restores_save_action(gtk_app: Gtk.Application) -> None:
+    monitor = display("DP-1")
     names = ["Desk"]
 
-    def request(action: str, **values: object) -> object:
-        if action == "state":
-            return {"displays": [monitor], "layouts": names, "active_profile": None}
-        assert action == "delete"
-        names.remove(str(values["name"]))
-        return names
+    def handle(message: Request) -> BaseModel:
+        if isinstance(message, StateRequest):
+            return state_reply((monitor,), layouts=tuple(names), active="Desk")
+        assert isinstance(message, DeleteRequest)
+        names.remove(message.name)
+        return LayoutNamesReply(result=tuple(names))
 
-    model = LayoutModel()
-    window = Window(
-        gtk_app,
-        OutputsCanvasController(model),
-        OutputSettingsController(model),
-        LayoutSettingsController(model, request),
-    )
+    sender = FakeSender(handle)
+    window, _model = build_window(gtk_app, sender)
     try:
         window.present()
         window.named_layouts_button.emit("clicked")
         picker = window.layout_view
-        picker.layouts.select_row(picker.layouts.get_row_at_index(0))
+        row = picker.layouts.get_row_at_index(0)
+        assert row is not None
+        picker.layouts.select_row(row)
 
         picker.delete_button.emit("clicked")
 
         assert not names
         assert not picker.saved_layouts.get_visible()
-        assert window.named_layouts_label.get_text() == "Create"
+        assert window.named_layouts_label.get_text() == "Save layout"
+    finally:
+        window.destroy()
+
+
+def test_deleting_layout_asks_for_confirmation(gtk_app: Gtk.Application) -> None:
+    monitor = display("DP-1")
+    names = ["Desk"]
+
+    def handle(message: Request) -> BaseModel:
+        if isinstance(message, StateRequest):
+            return state_reply((monitor,), layouts=tuple(names), active="Desk")
+        assert isinstance(message, DeleteRequest)
+        names.remove(message.name)
+        return LayoutNamesReply(result=tuple(names))
+
+    confirmations: list[Callable[[], None]] = []
+
+    def confirm(title: str, detail: str, action_label: str, then: Callable[[], None]) -> None:
+        assert title == "Delete layout?"
+        assert "Desk" in detail
+        assert action_label == "Delete"
+        confirmations.append(then)
+
+    sender = FakeSender(handle)
+    window, _model = build_window(gtk_app, sender, confirm=confirm)
+    try:
+        window.present()
+        window.named_layouts_button.emit("clicked")
+        picker = window.layout_view
+        row = picker.layouts.get_row_at_index(0)
+        assert row is not None
+        picker.layouts.select_row(row)
+
+        picker.delete_button.emit("clicked")
+
+        assert names == ["Desk"]
+        assert len(confirmations) == 1
+        confirmations.pop()()
+        assert names == []
+    finally:
+        window.destroy()
+
+
+def test_no_displays_disables_layout_actions(gtk_app: Gtk.Application) -> None:
+    sender = FakeSender(lambda _: state_reply(()))
+    window, _model = build_window(gtk_app, sender)
+    try:
+        window.present()
+
+        assert window.active_layout.get_text() == "No displays connected"
+        assert window.editing_layout.get_text() == "No layout to edit"
+        assert not window.apply_button.get_sensitive()
+        assert not window.named_layouts_button.get_sensitive()
+        assert window.message.get_text() == "Connect a display and refresh to start"
     finally:
         window.destroy()

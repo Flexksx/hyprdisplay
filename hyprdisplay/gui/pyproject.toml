@@ -5,8 +5,10 @@ requires-python = ">=3.14"
 dependencies = [
     "pygobject>=3.50",
     "pycairo>=1.27",
+    "pydantic>=2",
     "pydantic-settings>=2.12",
     "hyprdisplay-core-model",
+    "hyprdisplay-protocol",
 ]
 
 [project.scripts]
@@ -34,7 +36,7 @@ exclude = ["*.ui"]
 testpaths = ["tests"]
 
 [tool.importlinter]
-root_packages = ["core_model", "gui"]
+root_packages = ["core_model", "protocol", "gui"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -57,10 +59,10 @@ layers = ["view", "controller"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Canvas views and controllers can use snapping"
+name = "Canvas views use geometry, snapping and controllers"
 type = "layers"
 containers = ["gui.outputs_canvas"]
-layers = ["view", "controller", "snapping"]
+layers = ["view", "controller", "geometry", "snapping"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -80,7 +82,7 @@ forbidden_modules = ["daemon"]
 name = "Shared layout state does not depend on features, GTK or IPC"
 type = "forbidden"
 source_modules = ["gui.layout_editor"]
-forbidden_modules = ["gi", "gui.daemon_client", "gui.settings", "gui.outputs_canvas", "gui.output_settings", "gui.layout_settings", "gui.window", "gui.main"]
+forbidden_modules = ["gi", "protocol", "gui.daemon_client", "gui.settings", "gui.outputs_canvas", "gui.output_settings", "gui.layout_settings", "gui.window", "gui.main"]
 
 [[tool.importlinter.contracts]]
 name = "Feature controllers do not depend on views, GTK or IPC"

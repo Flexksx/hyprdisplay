@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 dependencies = [
     "dbus-fast>=4",
     "hyprdisplay-core-model",
+    "hyprdisplay-protocol",
     "pydantic>=2",
     "pydantic-settings>=2.12",
 ]
@@ -27,14 +28,14 @@ build-backend = "hatchling.build"
 packages = ["src/daemon"]
 
 [tool.importlinter]
-root_packages = ["core_model", "daemon"]
+root_packages = ["core_model", "protocol", "daemon"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Daemon entry points depend on capability packages"
 type = "layers"
 containers = ["daemon"]
-layers = ["main", "ipc | hyprland_events | tray", "layouts", "displays", "display_payload | settings"]
+layers = ["main", "ipc | hyprland_events | tray", "layouts", "displays", "settings"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -58,8 +59,8 @@ layers = ["service", "files"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "IPC socket transport calls the server through typed messages"
+name = "IPC socket transport calls the server"
 type = "layers"
 containers = ["daemon.ipc"]
-layers = ["socket", "server", "messages"]
+layers = ["socket", "server"]
 exhaustive = true

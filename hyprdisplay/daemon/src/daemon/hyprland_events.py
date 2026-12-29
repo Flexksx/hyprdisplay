@@ -8,7 +8,7 @@ from core_model.display import UnsupportedDisplayMode
 from core_model.layout import ConnectedDisplaysChanged, KeepCurrentSetup
 from daemon.displays import hyprland
 from daemon.layouts import service as layouts
-from daemon.layouts.service import ProfileSession
+from daemon.layouts.service import LayoutSession
 from daemon.settings import Settings
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ def listen(
     connection: socket.socket,
     lock: threading.RLock,
     settings: Settings,
-    session: ProfileSession,
+    session: LayoutSession,
 ) -> None:
     with connection.makefile(encoding="utf-8") as stream:
         for line in stream:
@@ -36,7 +36,7 @@ def _reconcile_event(
     event: hyprland.MonitorEvent,
     lock: threading.RLock,
     settings: Settings,
-    session: ProfileSession,
+    session: LayoutSession,
 ) -> None:
     try:
         with lock:

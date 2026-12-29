@@ -7,5 +7,6 @@ lint: gui-blueprints
     uv run --all-packages ty check --config-file ty.toml hyprdisplay/*/src hyprdisplay/*/tests tools/mock-hyprland/src tests
     just test core tests/test_dependencies.py
     uv run --package hyprdisplay-core-model --directory hyprdisplay/core-model lint-imports
-    uv run --package daemon --directory hyprdisplay/daemon lint-imports
-    uv run --package gui --directory hyprdisplay/gui lint-imports
+    uv run --package hyprdisplay-protocol --directory hyprdisplay/protocol lint-imports
+    uv run --package hyprdisplay-daemon --directory hyprdisplay/daemon lint-imports
+    uv run --package hyprdisplay-gui --directory hyprdisplay/gui lint-imports

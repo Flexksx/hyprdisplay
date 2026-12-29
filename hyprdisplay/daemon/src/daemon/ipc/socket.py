@@ -8,10 +8,10 @@ from typing import cast, override
 from pydantic import ValidationError
 
 from daemon.displays.hyprland import MonitorRuleRejectedError
-from daemon.ipc.messages import REQUEST, Failure, FailureCode, Request, Response
 from daemon.ipc.server import dispatch
-from daemon.layouts.service import ProfileSession
+from daemon.layouts.service import LayoutSession
 from daemon.settings import Settings
+from protocol import REQUEST, Failure, FailureCode, Request, Response
 
 REQUEST_TIMEOUT_SECONDS: int = 5
 MAX_REQUEST_BYTES: int = 1_000_000
@@ -52,7 +52,7 @@ class Handler(socketserver.StreamRequestHandler):
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
-    def __init__(self, settings: Settings, lock: threading.RLock, session: ProfileSession) -> None:
+    def __init__(self, settings: Settings, lock: threading.RLock, session: LayoutSession) -> None:
         self.lock = lock
         self.settings = settings
         self.session = session

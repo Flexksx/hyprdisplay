@@ -8,7 +8,7 @@ import pytest
 from core_model.display import DisplaySetup
 from daemon import hyprland_events
 from daemon.displays import hyprland
-from daemon.layouts.service import ProfileSession
+from daemon.layouts.service import LayoutSession
 from daemon.settings import Settings
 
 
@@ -23,6 +23,6 @@ def test_listener_continues_after_a_failed_snapshot(
         ipc_socket=tmp_path / "gui.sock", layout_path=tmp_path / "layouts.json"
     )
 
-    hyprland_events.listen(connection, RLock(), settings, ProfileSession())
+    hyprland_events.listen(connection, RLock(), settings, LayoutSession())
 
     assert read_setup.call_count == 2

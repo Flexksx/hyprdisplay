@@ -10,7 +10,7 @@ from dbus_fast.constants import MessageType
 
 from core_model.display import Display, DisplaySet, display_set_from_displays
 from core_model.layout import CustomLayoutKey, DefaultLayoutKey, LayoutKey
-from daemon.tray import ITEM_PATH, MENU_PATH, WATCHER, Profiles, publish
+from daemon.tray import ITEM_PATH, MENU_PATH, WATCHER, LayoutChoices, publish
 
 
 def _dbus_session_config(executable: str) -> Path | None:
@@ -23,7 +23,7 @@ def _dbus_session_config(executable: str) -> Path | None:
     return None
 
 
-def test_tray_publishes_default_before_named_profiles_and_applies_clicked_layout(
+def test_tray_publishes_default_before_named_layouts_and_applies_clicked_layout(
     display: Display, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     executable = which("dbus-daemon")
@@ -51,7 +51,7 @@ def test_tray_publishes_default_before_named_profiles_and_applies_clicked_layout
 async def _exercise_tray(displays: DisplaySet) -> None:
     applied: list[tuple[LayoutKey, DisplaySet]] = []
     opened: list[bool] = []
-    profiles = Profiles(displays, ("Gaming", "Work"), None)
+    layouts = LayoutChoices(displays, ("Gaming", "Work"), None)
 
     def activate(key: LayoutKey, expected: DisplaySet) -> None:
         applied.append((key, expected))
@@ -73,7 +73,7 @@ async def _exercise_tray(displays: DisplaySet) -> None:
 
     watcher.add_message_handler(register)
     await watcher.request_name(WATCHER)
-    tray = asyncio.create_task(publish(lambda: profiles, activate, open_gui))
+    tray = asyncio.create_task(publish(lambda: layouts, activate, open_gui))
     try:
         destination = await asyncio.wait_for(registered, timeout=5)
         icon = await watcher.call(
@@ -104,7 +104,7 @@ async def _exercise_tray(displays: DisplaySet) -> None:
         children = model.body[1][2]
         assert [child.value[1]["label"].value for child in children] == [
             "Open GUI",
-            "Apply default layout",
+            "Restore default layout",
             "Gaming",
             "Work",
         ]

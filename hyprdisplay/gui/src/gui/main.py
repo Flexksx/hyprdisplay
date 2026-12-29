@@ -1,9 +1,8 @@
-from functools import partial
-
 import gi
 
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402  # ty: ignore[missing-module-member]
+from pydantic import BaseModel  # noqa: E402
 
 from gui.daemon_client import request  # noqa: E402
 from gui.layout_editor import LayoutModel  # noqa: E402
@@ -12,6 +11,7 @@ from gui.output_settings.controller import OutputSettingsController  # noqa: E40
 from gui.outputs_canvas.controller import OutputsCanvasController  # noqa: E402
 from gui.settings import Settings  # noqa: E402
 from gui.window import Window  # noqa: E402
+from protocol import Failure, Request  # noqa: E402
 
 
 def follow_system_color_scheme(settings: Gtk.Settings | None) -> None:
@@ -48,7 +48,11 @@ def follow_system_color_scheme(settings: Gtk.Settings | None) -> None:
 def main() -> None:
     app = Gtk.Application(application_id="org.hyprdisplay.Gui")
     model = LayoutModel()
-    daemon = partial(request, settings=Settings())
+    settings = Settings()
+
+    def daemon[Reply: BaseModel](message: Request, *, reply_type: type[Reply]) -> Reply | Failure:
+        return request(message, reply_type=reply_type, settings=settings)
+
     canvas = OutputsCanvasController(model)
     output = OutputSettingsController(model)
     layout = LayoutSettingsController(model, daemon)

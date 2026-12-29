@@ -80,27 +80,27 @@ class StatusNotifierItem(ServiceInterface):
 
 
 @dataclass(frozen=True, slots=True)
-class Profiles:
+class LayoutChoices:
     displays: DisplaySet
     names: tuple[str, ...]
     active: CustomLayoutKey | None
 
 
-EMPTY_PROFILES = Profiles(DisplaySet(frozenset()), (), None)
+EMPTY_LAYOUTS = LayoutChoices(DisplaySet(frozenset()), (), None)
 
 
-class ProfileMenu(ServiceInterface):
+class LayoutMenu(ServiceInterface):
     def __init__(
         self,
-        read_profiles: Callable[[], Profiles],
+        read_layouts: Callable[[], LayoutChoices],
         activate: Callable[[LayoutKey, DisplaySet], None],
         open_gui: Callable[[], None],
     ) -> None:
         super().__init__("com.canonical.dbusmenu")
-        self.read_profiles = read_profiles
+        self.read_layouts = read_layouts
         self.activate = activate
         self.open_gui = open_gui
-        self.profiles = EMPTY_PROFILES
+        self.layouts = EMPTY_LAYOUTS
         self.revision = 1
         self.items: dict[int, LayoutKey] = {FIRST_LAYOUT_ITEM_ID: DefaultLayoutKey.KEY}
         self.refresh_lock = asyncio.Lock()
@@ -124,18 +124,18 @@ class ProfileMenu(ServiceInterface):
     async def refresh(self) -> bool:
         async with self.refresh_lock:
             try:
-                profiles = await asyncio.to_thread(self.read_profiles)
+                layouts = await asyncio.to_thread(self.read_layouts)
             except (OSError, ValueError, CalledProcessError) as error:
-                logging.warning("Cannot read tray profiles: %s", error)
-                profiles = EMPTY_PROFILES
-            if profiles == self.profiles:
+                logging.warning("Cannot read tray layouts: %s", error)
+                layouts = EMPTY_LAYOUTS
+            if layouts == self.layouts:
                 return False
-            if (profiles.displays, profiles.names) != (self.profiles.displays, self.profiles.names):
+            if (layouts.displays, layouts.names) != (self.layouts.displays, self.layouts.names):
                 first_id = max(self.items) + 1
                 keys: list[LayoutKey] = [DefaultLayoutKey.KEY]
-                keys.extend(CustomLayoutKey(name) for name in profiles.names)
+                keys.extend(CustomLayoutKey(name) for name in layouts.names)
                 self.items = dict(enumerate(keys, first_id))
-            self.profiles = profiles
+            self.layouts = layouts
             self.revision += 1
             self.layout_updated(self.revision, ROOT)
             return True
@@ -154,12 +154,12 @@ class ProfileMenu(ServiceInterface):
         else:
             key = self.items[item]
             default = isinstance(key, DefaultLayoutKey)
-            active = self.profiles.active
+            active = self.layouts.active
             properties = {
                 "label": Variant(
-                    "s", "Apply default layout" if default else key.name.replace("_", "__")
+                    "s", "Restore default layout" if default else key.name.replace("_", "__")
                 ),
-                "enabled": Variant("b", bool(self.profiles.displays)),
+                "enabled": Variant("b", bool(self.layouts.displays)),
                 "toggle-type": Variant("s", "radio"),
                 "toggle-state": Variant("i", int(key == (active or DefaultLayoutKey.KEY))),
             }
@@ -221,9 +221,9 @@ class ProfileMenu(ServiceInterface):
         key = self.items.get(item)
         if key is None:
             return item == ROOT
-        if event == "clicked" and self.profiles.displays:
+        if event == "clicked" and self.layouts.displays:
             try:
-                await asyncio.to_thread(self.activate, key, self.profiles.displays)
+                await asyncio.to_thread(self.activate, key, self.layouts.displays)
             except (OSError, ValueError, CalledProcessError, RuntimeError) as error:
                 logging.warning("Cannot apply tray layout: %s", error)
                 return False
@@ -241,41 +241,43 @@ class ProfileMenu(ServiceInterface):
         return [item for item, event, _, _ in events if not await self.handle_event(item, event)]
 
 
-def run(settings: Settings, session: layouts.ProfileSession, lock: threading.RLock) -> None:
-    def read_profiles() -> Profiles:
+def run(settings: Settings, session: layouts.LayoutSession, lock: threading.RLock) -> None:
+    def read_layouts() -> LayoutChoices:
         with lock:
             displays, names, active = layouts.state(
                 session=session, hyprctl=settings.hyprctl, layout_path=settings.layout_path
             )
-            return Profiles(display_set_from_displays(displays), names, active)
+            return LayoutChoices(display_set_from_displays(displays), names, active)
 
     def activate(key: LayoutKey, displays: DisplaySet) -> None:
         with lock:
-            layouts.activate(
+            outcome = layouts.activate(
                 key,
                 display_set=displays,
                 session=session,
                 hyprctl=settings.hyprctl,
                 layout_path=settings.layout_path,
             )
+        if not isinstance(outcome, layouts.LayoutActivated):
+            logging.warning("Cannot apply tray layout: %s", outcome)
 
     def open_gui() -> None:
         Popen([settings.gui_executable], stdin=DEVNULL, start_new_session=True)
 
     try:
-        asyncio.run(publish(read_profiles, activate, open_gui))
+        asyncio.run(publish(read_layouts, activate, open_gui))
     except (OSError, DBusError, InvalidAddressError, EOFError) as error:
         logging.info("Tray unavailable: %s", error)
 
 
 async def publish(
-    read_profiles: Callable[[], Profiles],
+    read_layouts: Callable[[], LayoutChoices],
     activate: Callable[[LayoutKey, DisplaySet], None],
     open_gui: Callable[[], None],
 ) -> None:
     bus = await MessageBus().connect()
     bus.export(ITEM_PATH, StatusNotifierItem())
-    bus.export(MENU_PATH, ProfileMenu(read_profiles, activate, open_gui))
+    bus.export(MENU_PATH, LayoutMenu(read_layouts, activate, open_gui))
     watcher_changed = asyncio.Event()
 
     def watcher_owner_changed(message: Message) -> None:

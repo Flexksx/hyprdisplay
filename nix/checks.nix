@@ -9,6 +9,9 @@
     checks.hyprdisplay-core-model = config.packages.hyprdisplay-core-model.overridePythonAttrs (_: {
       nativeCheckInputs = [python.pytestCheckHook];
     });
+    checks.hyprdisplay-protocol = config.packages.hyprdisplay-protocol.overridePythonAttrs (_: {
+      nativeCheckInputs = [python.pytestCheckHook];
+    });
     checks.hyprdisplay-daemon = config.packages.hyprdisplay-daemon.overridePythonAttrs (_: {
       nativeCheckInputs = [python.pytestCheckHook pkgs.dbus];
     });

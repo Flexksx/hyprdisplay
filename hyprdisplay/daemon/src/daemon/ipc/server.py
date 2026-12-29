@@ -3,8 +3,24 @@ from pathlib import Path
 from typing import assert_never
 
 from core_model.display import DisplaySet, UnsupportedDisplayMode
-from core_model.layout import ConnectedDisplaysChanged, CustomLayoutKey, DefaultLayoutKey, Layout
-from daemon.ipc.messages import (
+from core_model.layout import (
+    ConnectedDisplaysChanged,
+    CustomLayoutKey,
+    DefaultLayoutKey,
+    Layout,
+    NoConnectedDisplays,
+)
+from daemon.layouts import service as layouts
+from daemon.layouts.service import (
+    ActiveLayoutChanged,
+    ApplyLayoutOutcome,
+    CannotDeleteActiveLayout,
+    LayoutActivated,
+    LayoutApplied,
+    LayoutSession,
+    NamedLayoutNotFound,
+)
+from protocol import (
     Acknowledgement,
     ActivateRequest,
     ApplyNamedRequest,
@@ -24,21 +40,12 @@ from daemon.ipc.messages import (
     StateReply,
     StateRequest,
 )
-from daemon.layouts import service as layouts
-from daemon.layouts.service import (
-    ActiveProfileChanged,
-    ApplyLayoutOutcome,
-    CannotDeleteActiveProfile,
-    LayoutApplied,
-    NamedLayoutNotFound,
-    ProfileSession,
-)
 
 LOGGER = logging.getLogger(__name__)
 
 
 def dispatch(
-    request: Request, *, session: ProfileSession, hyprctl: str, layout_path: Path
+    request: Request, *, session: LayoutSession, hyprctl: str, layout_path: Path
 ) -> Response:
     match request:
         case StateRequest():
@@ -48,7 +55,7 @@ def dispatch(
             state: LayoutState = LayoutState(
                 displays=[DisplayState.from_display(d) for d in displays],
                 layouts=names,
-                active_profile=active.name if active is not None else None,
+                active_layout=active.name if active is not None else None,
             )
             return StateReply(result=state)
         case LoadRequest(name=name, keys=keys):
@@ -65,14 +72,16 @@ def dispatch(
             return _layout_rejection(loaded)
         case ActivateRequest(name=name, keys=keys):
             key = DefaultLayoutKey.KEY if name is None else CustomLayoutKey(name)
-            layouts.activate(
+            activated = layouts.activate(
                 key,
                 display_set=DisplaySet(frozenset(keys)),
                 session=session,
                 hyprctl=hyprctl,
                 layout_path=layout_path,
             )
-            return Acknowledgement()
+            if isinstance(activated, LayoutActivated):
+                return Acknowledgement()
+            return _layout_rejection(activated)
         case DeleteRequest(name=name, keys=keys):
             deleted: layouts.DeleteNamedOutcome = layouts.delete_named(
                 CustomLayoutKey(name),
@@ -99,17 +108,19 @@ def dispatch(
             LOGGER.info(
                 "Requested edits to named layout %r for %s monitors", named.name, len(displays)
             )
-            profile = Layout(named, (display.to_layout_entry() for display in displays))
+            named_layout = Layout(named, (display.to_layout_entry() for display in displays))
             outcome = layouts.apply_named(
-                profile, session=session, hyprctl=hyprctl, layout_path=layout_path
+                named_layout, session=session, hyprctl=hyprctl, layout_path=layout_path
             )
             return _apply_response(outcome, named.name)
         case SaveRequest(name=name, displays=displays):
             named = CustomLayoutKey(name)
             layout = Layout(named, (display.to_layout_entry() for display in displays))
-            layouts.save_named(layout, hyprctl=hyprctl, layout_path=layout_path)
-            logging.info("Saved layout: %s", named.name)
-            return Acknowledgement()
+            saved = layouts.save_named(layout, hyprctl=hyprctl, layout_path=layout_path)
+            if isinstance(saved, tuple):
+                LOGGER.info("Saved layout: %s", named.name)
+                return LayoutNamesReply(result=saved)
+            return _layout_rejection(saved)
     assert_never(request)
 
 
@@ -125,9 +136,10 @@ def _apply_response(outcome: ApplyLayoutOutcome, name: str) -> Acknowledgement |
 def _layout_rejection(
     outcome: ConnectedDisplaysChanged
     | UnsupportedDisplayMode
-    | ActiveProfileChanged
+    | ActiveLayoutChanged
     | NamedLayoutNotFound
-    | CannotDeleteActiveProfile,
+    | CannotDeleteActiveLayout
+    | NoConnectedDisplays,
 ) -> Failure:
     match outcome:
         case ConnectedDisplaysChanged():
@@ -137,18 +149,20 @@ def _layout_rejection(
             )
         case UnsupportedDisplayMode(connector):
             return Failure(code=FailureCode.UNSUPPORTED_MODE, error=f"Invalid mode for {connector}")
-        case ActiveProfileChanged():
+        case ActiveLayoutChanged():
             return Failure(
-                code=FailureCode.ACTIVE_PROFILE_CHANGED,
-                error="The active profile has changed; refresh and try again",
+                code=FailureCode.ACTIVE_LAYOUT_CHANGED,
+                error="The active layout has changed; refresh and try again",
             )
         case NamedLayoutNotFound():
             return Failure(
                 code=FailureCode.LAYOUT_NOT_FOUND, error="Unknown layout for connected displays"
             )
-        case CannotDeleteActiveProfile():
+        case CannotDeleteActiveLayout():
             return Failure(
-                code=FailureCode.ACTIVE_PROFILE_DELETION,
-                error="Switch away from the active profile before deleting it",
+                code=FailureCode.ACTIVE_LAYOUT_DELETION,
+                error="Switch away from the active layout before deleting it",
             )
+        case NoConnectedDisplays():
+            return Failure(code=FailureCode.NO_CONNECTED_DISPLAYS, error="No monitors connected")
     assert_never(outcome)

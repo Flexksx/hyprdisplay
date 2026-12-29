@@ -1,256 +1,396 @@
-import pytest
+from dataclasses import replace
 
-from core_model import DisplayScale
-from gui.layout_editor import LayoutModel, NotLoaded, Selected, Unselected
-from gui.layout_settings.controller import LayoutSettingsController, Profiles
+import pytest
+from helpers import FakeSender, display, mode, state_reply
+
+from core_model import DisplayScale, Rotation
+from core_model.display import Display
+from core_model.layout import CustomLayoutKey
+from gui.layout_editor import (
+    DisplayChange,
+    DisplayDraft,
+    Editing,
+    LayoutModel,
+    NamedTarget,
+    NoDisplays,
+    NonEmptyDrafts,
+    Selected,
+    Unselected,
+    load_state,
+    move_selected,
+    select,
+)
+from gui.layout_settings.controller import (
+    Accepted,
+    ActiveLayoutDeletion,
+    ConnectedDisplaysChanged,
+    LayoutSettingsController,
+    NamedLayoutNotFound,
+    RequestError,
+    UnsupportedDisplayMode,
+)
 from gui.output_settings.controller import OutputSettingsController
 from gui.outputs_canvas.controller import OutputsCanvasController
+from protocol import (
+    Acknowledgement,
+    ActivateRequest,
+    ApplyNamedRequest,
+    ApplyRequest,
+    DeleteRequest,
+    Failure,
+    FailureCode,
+    LayoutNamesReply,
+    MonitorPlacementPayload,
+    SaveRequest,
+    StateRequest,
+)
 
 
-def display(connector: str, modes: list[str]) -> dict[str, object]:
-    return {
-        "connector": connector,
-        "key": {"serial": connector},
-        "available_modes": modes,
-        "settings": {
-            "mode": modes[0],
-            "position": {"x": 0, "y": 0},
-            "scale": {"value": 1.0},
-            "rotation": 0,
-        },
-        "enabled": True,
-    }
-
-
-def test_load_matches_displays_and_modes_when_order_changes() -> None:
-    editor = LayoutModel()
-    editor.refresh({"displays": [display("DP-1", ["a", "b"]), display("DP-2", ["c", "d"])]})
-    editor.load(
-        [
-            {
-                "connector": "DP-2",
-                "x": 20,
-                "y": 0,
-                "mode": "d",
-                "enabled": False,
-                "scale": {"value": 1.0},
-                "rotation": 0,
-            },
-            {
-                "connector": "DP-1",
-                "x": -10,
-                "y": 0,
-                "mode": "b",
-                "enabled": True,
-                "scale": {"value": 1.0},
-                "rotation": 0,
-            },
-        ]
-    )
-    changes = editor.requested_displays()
-    assert [(item["key"], item["mode"], item["enabled"]) for item in changes] == [
-        ({"serial": "DP-1"}, "b", True),
-        ({"serial": "DP-2"}, "d", False),
-    ]
-
-
-def test_controllers_share_draft_and_apply_loaded_layout() -> None:
-    calls = []
-    monitor = display("DP-1", ["a", "b"])
-    saved = [
-        {
-            "connector": "DP-1",
-            "x": 300,
-            "y": 20,
-            "mode": "b",
-            "enabled": True,
-            "scale": {"value": 1.0},
-            "rotation": 0,
-        }
-    ]
-
-    def request(action: str, **values: object) -> object:
-        calls.append((action, values))
-        if action == "state":
-            return {"displays": [monitor], "layouts": ["Desk"], "active_profile": None}
-        if action == "load":
-            return saved
-        return None
-
+def selected_state(monitor: Display) -> LayoutModel:
     model = LayoutModel()
-    layout = LayoutSettingsController(model, request)
-    output = OutputSettingsController(model)
-    canvas = OutputsCanvasController(model)
-    assert layout.refresh() == Profiles(["Desk"], None)
-    layout.load("Desk")
-    assert model.drafts[0].change.x == 300
-    assert calls == [("state", {}), ("load", {"name": "Desk", "keys": [monitor["key"]]})]
-    output.set_scale(0, 1.5)
-    output.set_rotation(0, 90)
-    canvas.move(0, 400, 20)
-    layout.apply()
-    assert calls[-1][0] == "apply"
-    assert calls[-1][1]["displays"][0]["scale"] == {"value": 1.5}
-    assert calls[-1][1]["displays"][0]["rotation"] == 90
-    assert calls[-1][1]["displays"][0]["x"] == 400
-    assert calls[-1][1]["displays"][0]["mode"] == "b"
-
-
-def test_refresh_clears_selection_when_displays_change() -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
+    model.state = load_state((monitor,), (), None)
     OutputsCanvasController(model).select(0)
-    model.refresh({"displays": []})
-    assert model.selected is None
-    assert model.drafts == ()
+    return model
 
 
-@pytest.mark.parametrize("advertised", [[], ["b"]])
-def test_refresh_keeps_current_mode_outside_the_advertised_choices(advertised: list[str]) -> None:
-    model = LayoutModel()
-    monitor = display("DP-1", ["a"]) | {"available_modes": advertised}
+def test_draft_from_display_keeps_live_settings_and_clean_baseline() -> None:
+    live = mode(1920, 1080, 60)
+    advertised = mode(2560, 1440, 120)
+    monitor = display(
+        "DP-1",
+        modes=(advertised,),
+        live_mode=live,
+        x=100,
+        y=20,
+        scale=1.5,
+        rotation=Rotation.CLOCKWISE_90,
+        enabled=False,
+    )
 
-    model.refresh({"displays": [monitor]})
+    state = load_state((monitor,), (CustomLayoutKey("Desk"),), CustomLayoutKey("Desk"))
 
-    assert model.drafts[0].change.mode is None
-    assert model.requested_displays()[0]["mode"] == "a"
-    assert model.drafts[0].display["available_modes"] == advertised
-
-
-def test_failed_load_keeps_all_existing_drafts() -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"]), display("DP-2", ["b"])]})
-    with pytest.raises(ValueError, match="Display modes have changed"):
-        model.load(
-            [
-                {
-                    "connector": "DP-1",
-                    "mode": "a",
-                    "x": 100,
-                    "y": 0,
-                    "enabled": True,
-                    "scale": {"value": 1.0},
-                    "rotation": 0,
-                },
-                {"connector": "DP-2", "mode": "missing", "x": 200},
-            ]
-        )
-    assert [draft.change.x for draft in model.drafts] == [0, 0]
-
-
-def test_load_rejects_duplicate_connectors() -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    with pytest.raises(ValueError, match="Display list has changed"):
-        model.load([{"connector": "DP-1"}, {"connector": "DP-1"}])
+    assert isinstance(state, Editing)
+    assert state.target == NamedTarget(CustomLayoutKey("Desk"))
+    assert state.layouts == (CustomLayoutKey("Desk"),)
+    assert state.drafts.items[0].change == DisplayChange(
+        x=100,
+        y=20,
+        mode=live,
+        enabled=False,
+        scale=DisplayScale(1.5),
+        rotation=Rotation.CLOCKWISE_90,
+    )
+    assert state.baseline == state.drafts
+    assert not state.dirty
+    assert isinstance(state.selection, Unselected)
+    assert state.display_keys == (monitor.key,)
 
 
-@pytest.mark.parametrize("index", [-1, 1])
-def test_selection_rejects_missing_displays(index: int) -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    with pytest.raises(ValueError, match="Selected display"):
-        model.select(index)
-    assert model.selected is None
+def test_load_state_without_displays_returns_no_displays() -> None:
+    assert load_state((), (), None) == NoDisplays()
 
 
-@pytest.mark.parametrize("mode", [-1, 1])
-def test_output_rejects_unavailable_mode(mode: int) -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
+def test_display_draft_rejects_unadvertised_new_mode() -> None:
+    live = mode(1920, 1080, 60)
+    advertised = mode(2560, 1440, 120)
+    monitor = display("DP-1", modes=(advertised,), live_mode=live)
+
     with pytest.raises(ValueError, match="mode"):
-        OutputSettingsController(model).select_mode(0, mode)
-    assert model.drafts[0].change.mode == 0
-
-
-@pytest.mark.parametrize("scale", [0, -1, float("nan"), float("inf")])
-def test_output_rejects_invalid_scale(scale: float) -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    with pytest.raises(ValueError, match="Scale"):
-        OutputSettingsController(model).set_scale(0, scale)
-    assert model.drafts[0].change.scale == DisplayScale(1.0)
-
-
-def test_output_rejects_invalid_rotation() -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    with pytest.raises(ValueError, match="Rotation"):
-        OutputSettingsController(model).set_rotation(0, 45)
-    assert model.drafts[0].change.rotation == 0
-
-
-def test_refresh_rejects_incomplete_response_without_replacing_draft() -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    model.select(0)
-    controller = LayoutSettingsController(model, lambda _: {"displays": []})
-    with pytest.raises(KeyError):
-        controller.refresh()
-    assert model.selected == 0
-    assert model.drafts[0].display["connector"] == "DP-1"
-
-
-def test_editor_states_follow_selection_and_refresh() -> None:
-    model = LayoutModel()
-    assert isinstance(model.state, NotLoaded)
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    assert isinstance(model.state, Unselected)
-    model.select(0)
-    assert isinstance(model.state, Selected)
-    assert model.state.index == 0
-    model.select(None)
-    assert isinstance(model.state, Unselected)
-    model.refresh({"displays": []})
-    assert isinstance(model.state, Unselected)
-    assert model.state.drafts == ()
-
-
-def test_selected_state_rejects_invalid_index() -> None:
-    with pytest.raises(ValueError, match="Selected display"):
-        Selected((), 0)
-
-
-def test_loading_rejects_invalid_scale_without_changing_state() -> None:
-    model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    model.select(0)
-    previous = model.state
-    with pytest.raises(ValueError, match="Scale"):
-        model.load(
-            [
-                {
-                    "connector": "DP-1",
-                    "mode": "a",
-                    "x": 0,
-                    "y": 0,
-                    "enabled": True,
-                    "scale": {"value": 0},
-                    "rotation": 0,
-                }
-            ]
+        DisplayDraft(
+            monitor,
+            DisplayChange(
+                x=0,
+                y=0,
+                mode=mode(1280, 720, 60),
+                enabled=True,
+                scale=DisplayScale(1),
+                rotation=Rotation.NORMAL,
+            ),
         )
+
+
+def test_editing_rejects_empty_drafts_and_invalid_selection() -> None:
+    monitor = display("DP-1")
+    state = load_state((monitor,), (), None)
+
+    assert isinstance(state, Editing)
+    with pytest.raises(ValueError, match="Draft list"):
+        NonEmptyDrafts(())
+    with pytest.raises(ValueError, match="Selected display"):
+        select(state, 1)
+    with pytest.raises(ValueError, match="Selected display"):
+        replace(state, selection=Selected(1))
+
+
+def test_editing_rejects_baseline_for_other_displays() -> None:
+    state = load_state((display("DP-1"),), (), None)
+    other = load_state((display("DP-2"),), (), None)
+
+    assert isinstance(state, Editing)
+    assert isinstance(other, Editing)
+    with pytest.raises(ValueError, match="baseline"):
+        replace(state, baseline=other.baseline)
+
+
+def test_select_and_move_through_canvas_controller() -> None:
+    monitor = display("DP-1")
+    model = LayoutModel()
+    model.state = load_state((monitor,), (), None)
+    canvas = OutputsCanvasController(model)
+
+    selected = canvas.select(0)
+    moved = canvas.move_selected(300, 40)
+
+    assert isinstance(selected, Editing)
+    assert model.selected == 0
+    assert isinstance(moved, Editing)
+    assert moved.drafts.items[0].change.x == 300
+    assert moved.drafts.items[0].change.y == 40
+    assert moved.dirty
+    unselected = canvas.select(None)
+    assert isinstance(unselected, Editing)
+    assert isinstance(unselected.selection, Unselected)
+    assert model.selected is None
+
+
+def test_selected_updates_require_a_selected_display() -> None:
+    model = LayoutModel()
+    model.state = load_state((display("DP-1"),), (), None)
+
+    with pytest.raises(ValueError, match="No display"):
+        move_selected(model.state, 10, 0)
+    with pytest.raises(ValueError, match="No display"):
+        OutputSettingsController(model).set_scale(DisplayScale(2))
+
+
+def test_output_settings_controller_updates_selected_draft() -> None:
+    live = mode(1920, 1080, 60)
+    advertised = mode(2560, 1440, 120)
+    model = selected_state(display("DP-1", modes=(advertised, live), live_mode=live))
+    output = OutputSettingsController(model)
+
+    output.set_mode(advertised)
+    output.set_enabled(enabled=False)
+    output.set_scale(DisplayScale(1.5))
+    output.set_rotation(Rotation.CLOCKWISE_270)
+
+    change = model.drafts[0].change
+    assert change.mode == advertised
+    assert not change.enabled
+    assert change.scale == DisplayScale(1.5)
+    assert change.rotation == Rotation.CLOCKWISE_270
+    assert isinstance(model.state, Editing)
+    assert model.state.dirty
+
+
+def test_output_settings_reject_unavailable_mode_without_changing_state() -> None:
+    monitor = display("DP-1")
+    model = selected_state(monitor)
+    previous = model.state
+
+    with pytest.raises(ValueError, match="mode"):
+        OutputSettingsController(model).set_mode(mode(2560, 1440, 120))
+
     assert model.state is previous
 
 
-def test_load_preserves_valid_selection() -> None:
+def test_refresh_decodes_state_into_named_editing_target() -> None:
+    monitor = display("DP-1")
+    sender = FakeSender(lambda _: state_reply((monitor,), layouts=("Desk",), active="Desk"))
     model = LayoutModel()
-    model.refresh({"displays": [display("DP-1", ["a"])]})
-    model.select(0)
-    model.load(
-        [
-            {
-                "connector": "DP-1",
-                "mode": "a",
-                "x": 2,
-                "y": 3,
-                "enabled": True,
-                "scale": {"value": 2},
-                "rotation": 90,
-            }
-        ]
+
+    state = LayoutSettingsController(model, sender).refresh()
+
+    assert isinstance(state, Editing)
+    assert model.state == state
+    assert state.target == NamedTarget(CustomLayoutKey("Desk"))
+    assert state.layouts == (CustomLayoutKey("Desk"),)
+    assert state.drafts.items[0].display == monitor
+    assert isinstance(sender.messages[0], StateRequest)
+
+
+def test_refresh_without_displays_returns_no_displays() -> None:
+    sender = FakeSender(lambda _: state_reply(()))
+    model = LayoutModel()
+
+    state = LayoutSettingsController(model, sender).refresh()
+
+    assert state == NoDisplays()
+    assert model.state == NoDisplays()
+
+
+def test_refresh_failure_raises_system_error_with_message() -> None:
+    sender = FakeSender(lambda _: Failure(code=FailureCode.OPERATION_FAILED, error="No Hyprland"))
+    model = LayoutModel()
+
+    with pytest.raises(RequestError, match="No Hyprland"):
+        LayoutSettingsController(model, sender).refresh()
+    assert model.state == LayoutModel().state
+
+
+def test_apply_default_sends_placements() -> None:
+    monitor = display("DP-1", x=120, y=-40, scale=1.5)
+    model = selected_state(monitor)
+    sender = FakeSender(lambda _: Acknowledgement())
+    controller = LayoutSettingsController(model, sender)
+
+    outcome = controller.apply()
+
+    assert outcome == Accepted(None)
+    request = sender.messages[0]
+    assert isinstance(request, ApplyRequest)
+    assert request.displays == [
+        MonitorPlacementPayload.from_settings(monitor.key, model.drafts[0].change.to_settings())
+    ]
+
+
+def test_apply_named_layout_targets_active_layout() -> None:
+    monitor = display("DP-1")
+    model = LayoutModel()
+    model.state = load_state((monitor,), (CustomLayoutKey("Desk"),), CustomLayoutKey("Desk"))
+    OutputsCanvasController(model).select(0)
+    sender = FakeSender(lambda _: Acknowledgement())
+
+    outcome = LayoutSettingsController(model, sender).apply()
+
+    assert outcome == Accepted(None)
+    request = sender.messages[0]
+    assert isinstance(request, ApplyNamedRequest)
+    assert request.name == "Desk"
+
+
+def test_apply_maps_connected_displays_changed_to_outcome() -> None:
+    monitor = display("DP-1")
+    model = selected_state(monitor)
+    sender = FakeSender(
+        lambda _: Failure(
+            code=FailureCode.CONNECTED_DISPLAYS_CHANGED,
+            error="Connected displays have changed; refresh and try again",
+        )
     )
-    assert isinstance(model.state, Selected)
-    assert model.state.index == 0
-    assert model.drafts[0].change.scale == DisplayScale(2)
-    assert model.requested_displays()[0]["scale"] == {"value": 2}
+
+    outcome = LayoutSettingsController(model, sender).apply()
+
+    assert isinstance(outcome, ConnectedDisplaysChanged)
+    assert outcome.message == "Connected displays have changed; refresh and try again"
+
+
+def test_apply_raises_system_error_for_unexpected_rejection() -> None:
+    model = selected_state(display("DP-1"))
+    sender = FakeSender(
+        lambda _: Failure(code=FailureCode.LAYOUT_NOT_FOUND, error="Unknown layout")
+    )
+
+    with pytest.raises(RequestError, match="Unknown layout"):
+        LayoutSettingsController(model, sender).apply()
+
+
+def test_activate_default_and_named_send_current_display_keys() -> None:
+    monitor = display("DP-1")
+    model = selected_state(monitor)
+    sender = FakeSender(lambda _: Acknowledgement())
+    controller = LayoutSettingsController(model, sender)
+
+    default_outcome = controller.activate(None)
+    named_outcome = controller.activate(CustomLayoutKey("Desk"))
+
+    assert default_outcome == Accepted(None)
+    assert named_outcome == Accepted(None)
+    default_request, named_request = sender.messages
+    assert isinstance(default_request, ActivateRequest)
+    assert isinstance(named_request, ActivateRequest)
+    assert default_request.name is None
+    assert named_request.name == "Desk"
+    assert default_request.keys == [monitor.key]
+    assert named_request.keys == [monitor.key]
+
+
+def test_activate_maps_layout_not_found_to_outcome() -> None:
+    model = selected_state(display("DP-1"))
+    sender = FakeSender(
+        lambda _: Failure(code=FailureCode.LAYOUT_NOT_FOUND, error="Unknown layout")
+    )
+
+    outcome = LayoutSettingsController(model, sender).activate(CustomLayoutKey("Desk"))
+
+    assert outcome == NamedLayoutNotFound("Unknown layout")
+
+
+def test_save_updates_model_layout_names() -> None:
+    monitor = display("DP-1")
+    model = selected_state(monitor)
+    sender = FakeSender(lambda _: LayoutNamesReply(result=("Desk",)))
+    controller = LayoutSettingsController(model, sender)
+
+    outcome = controller.save(CustomLayoutKey("Desk"))
+
+    assert outcome == Accepted((CustomLayoutKey("Desk"),))
+    request = sender.messages[0]
+    assert isinstance(request, SaveRequest)
+    assert request.name == "Desk"
+    assert request.displays == [
+        MonitorPlacementPayload.from_settings(monitor.key, monitor.settings)
+    ]
+    assert isinstance(model.state, Editing)
+    assert model.state.layouts == (CustomLayoutKey("Desk"),)
+
+
+def test_save_maps_unsupported_mode_without_changing_layouts() -> None:
+    model = selected_state(display("DP-1"))
+    sender = FakeSender(
+        lambda _: Failure(code=FailureCode.UNSUPPORTED_MODE, error="Invalid mode for DP-1")
+    )
+
+    outcome = LayoutSettingsController(model, sender).save(CustomLayoutKey("Desk"))
+
+    assert outcome == UnsupportedDisplayMode("Invalid mode for DP-1")
+    assert isinstance(model.state, Editing)
+    assert model.state.layouts == ()
+
+
+def test_delete_updates_layout_names() -> None:
+    model = LayoutModel()
+    model.state = load_state(
+        (display("DP-1"),),
+        (CustomLayoutKey("Desk"), CustomLayoutKey("Work")),
+        None,
+    )
+    OutputsCanvasController(model).select(0)
+    sender = FakeSender(lambda _: LayoutNamesReply(result=("Work",)))
+
+    outcome = LayoutSettingsController(model, sender).delete(CustomLayoutKey("Desk"))
+
+    assert outcome == Accepted((CustomLayoutKey("Work"),))
+    request = sender.messages[0]
+    assert isinstance(request, DeleteRequest)
+    assert request.name == "Desk"
+    assert isinstance(model.state, Editing)
+    assert model.state.layouts == (CustomLayoutKey("Work"),)
+
+
+def test_delete_maps_active_layout_deletion_to_outcome() -> None:
+    model = LayoutModel()
+    model.state = load_state(
+        (display("DP-1"),),
+        (CustomLayoutKey("Desk"),),
+        CustomLayoutKey("Desk"),
+    )
+    OutputsCanvasController(model).select(0)
+    sender = FakeSender(
+        lambda _: Failure(
+            code=FailureCode.ACTIVE_LAYOUT_DELETION,
+            error="Switch away from the active layout before deleting it",
+        )
+    )
+
+    outcome = LayoutSettingsController(model, sender).delete(CustomLayoutKey("Desk"))
+
+    assert outcome == ActiveLayoutDeletion("Switch away from the active layout before deleting it")
+
+
+def test_apply_without_loaded_displays_raises_system_error() -> None:
+    model = LayoutModel()
+    sender = FakeSender(lambda _: Acknowledgement())
+
+    with pytest.raises(RequestError, match="not loaded"):
+        LayoutSettingsController(model, sender).apply()

@@ -2,16 +2,16 @@ using Gtk 4.0;
 
 template $HyprdisplayWindow : Gtk.ApplicationWindow {
   title: "Hyprdisplay";
-  default-width: 1050;
-  default-height: 680;
+  default-width: 1180;
+  default-height: 720;
 
   Gtk.Box {
     orientation: vertical;
     spacing: 12;
-    margin-top: 18;
-    margin-bottom: 18;
-    margin-start: 18;
-    margin-end: 18;
+    margin-top: 16;
+    margin-bottom: 16;
+    margin-start: 16;
+    margin-end: 16;
 
     Gtk.Box {
       spacing: 12;
@@ -29,10 +29,28 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
         clicked => $refresh();
         accessibility { label: "Refresh displays"; }
       }
+
+      Gtk.Button apply_button {
+        clicked => $apply();
+        sensitive: false;
+        styles ["suggested-action"]
+
+        Gtk.Box {
+          spacing: 6;
+
+          Gtk.Image {
+            icon-name: "object-select-symbolic";
+          }
+
+          Gtk.Label apply_label {
+            label: "Save to Default layout";
+          }
+        }
+      }
     }
 
     Gtk.Box {
-      spacing: 12;
+      spacing: 16;
       vexpand: true;
 
       Gtk.ScrolledWindow sidebar {
@@ -41,7 +59,7 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
         Gtk.Box {
           orientation: vertical;
           spacing: 12;
-          width-request: 280;
+          width-request: 240;
 
           Gtk.Label {
             label: "Connected displays";
@@ -53,12 +71,6 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
             selection-mode: single;
             row-selected => $display_row_selected();
             styles ["navigation-sidebar"]
-          }
-
-          Gtk.Separator {}
-
-          Gtk.Box output_slot {
-            orientation: vertical;
           }
 
           Gtk.Separator {}
@@ -77,11 +89,11 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
           }
 
           Gtk.Button default_button {
-            tooltip-text: "Apply default layout";
+            tooltip-text: "Restore the saved Default layout";
             visible: false;
             halign: start;
             clicked => $activate_default();
-            accessibility { label: "Apply default layout"; }
+            accessibility { label: "Restore Default layout"; }
 
             Gtk.Box {
               spacing: 6;
@@ -91,7 +103,7 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
               }
 
               Gtk.Label {
-                label: "Apply Default";
+                label: "Restore Default";
               }
             }
           }
@@ -109,7 +121,7 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
               }
 
               Gtk.Label named_layouts_label {
-                label: "Create";
+                label: "Save layout";
               }
             }
           }
@@ -125,15 +137,27 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
         spacing: 8;
         hexpand: true;
 
-        Gtk.Label editing_layout {
-          label: "No layout to edit";
-          ellipsize: end;
-          xalign: 0;
-          styles ["heading"]
+        Gtk.Box {
+          spacing: 8;
+
+          Gtk.Label editing_layout {
+            label: "No layout to edit";
+            ellipsize: end;
+            xalign: 0;
+            hexpand: true;
+            styles ["heading"]
+          }
+
+          Gtk.Label dirty_label {
+            label: "Unsaved changes";
+            visible: false;
+            xalign: 1;
+            styles ["dim-label"]
+          }
         }
 
         Gtk.Label {
-          label: "Select a display in the sidebar or on the canvas. Drag to rearrange.";
+          label: "Select a display in the sidebar or on the canvas. Drag or use the arrow keys to rearrange.";
           xalign: 0;
           wrap: true;
           styles ["dim-label"]
@@ -143,34 +167,21 @@ template $HyprdisplayWindow : Gtk.ApplicationWindow {
           vexpand: true;
         }
       }
+
+      Gtk.Separator {
+        orientation: vertical;
+      }
+
+      Gtk.Box output_slot {
+        orientation: vertical;
+        width-request: 300;
+      }
     }
 
-    Gtk.Box {
-      spacing: 12;
-
-      Gtk.Label message {
-        xalign: 0;
-        wrap: true;
-        hexpand: true;
-      }
-
-      Gtk.Button apply_button {
-        clicked => $apply();
-        sensitive: false;
-        styles ["suggested-action"]
-
-        Gtk.Box {
-          spacing: 6;
-
-          Gtk.Image {
-            icon-name: "object-select-symbolic";
-          }
-
-          Gtk.Label apply_label {
-            label: "Apply changes";
-          }
-        }
-      }
+    Gtk.Label message {
+      xalign: 0;
+      wrap: true;
+      hexpand: true;
     }
   }
 }

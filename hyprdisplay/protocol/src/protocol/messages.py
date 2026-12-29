@@ -1,21 +1,25 @@
+import json
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 from core_model.display import (
     Display,
     DisplayKey,
+    DisplayModes,
     DisplayScale,
     DisplaySettings,
     NoDisplayModes,
     Position,
     Rotation,
 )
-from daemon.display_payload import (
+from core_model.layout import CustomLayoutKey
+from protocol.payload import (
     DisplayModePayload,
     DisplaySettingsPayload,
     decode_mode,
+    decode_settings,
     encode_mode,
     encode_settings,
 )
@@ -30,6 +34,18 @@ class MonitorPlacementPayload(BaseModel):
     enabled: bool
     scale: DisplayScale
     rotation: Rotation
+
+    @classmethod
+    def from_settings(cls, key: DisplayKey, settings: DisplaySettings) -> MonitorPlacementPayload:
+        return cls(
+            key=key,
+            x=settings.position.x,
+            y=settings.position.y,
+            mode=encode_mode(settings.mode),
+            enabled=settings.enabled,
+            scale=settings.scale,
+            rotation=settings.rotation,
+        )
 
     def to_layout_entry(self) -> tuple[DisplayKey, DisplaySettings]:
         return (
@@ -58,6 +74,24 @@ class RequestMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class LayoutNameRequest(RequestMessage):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value: str) -> str:
+        return CustomLayoutKey(value).name
+
+
+class OptionalLayoutNameRequest(RequestMessage):
+    name: str | None
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value: str | None) -> str | None:
+        return None if value is None else CustomLayoutKey(value).name
+
+
 class StateRequest(RequestMessage):
     action: Literal[Action.STATE]
 
@@ -67,33 +101,28 @@ class ApplyRequest(RequestMessage):
     displays: list[MonitorPlacementPayload]
 
 
-class ApplyNamedRequest(RequestMessage):
+class ApplyNamedRequest(LayoutNameRequest):
     action: Literal[Action.APPLY_NAMED]
-    name: str
     displays: list[MonitorPlacementPayload]
 
 
-class SaveRequest(RequestMessage):
+class SaveRequest(LayoutNameRequest):
     action: Literal[Action.SAVE]
-    name: str
     displays: list[MonitorPlacementPayload]
 
 
-class LoadRequest(RequestMessage):
+class LoadRequest(LayoutNameRequest):
     action: Literal[Action.LOAD]
-    name: str
     keys: list[DisplayKey] | None = None
 
 
-class ActivateRequest(RequestMessage):
+class ActivateRequest(OptionalLayoutNameRequest):
     action: Literal[Action.ACTIVATE]
-    name: str | None
     keys: list[DisplayKey]
 
 
-class DeleteRequest(RequestMessage):
+class DeleteRequest(LayoutNameRequest):
     action: Literal[Action.DELETE]
-    name: str
     keys: list[DisplayKey] | None = None
 
 
@@ -108,6 +137,10 @@ type Request = Annotated[
     Field(discriminator="action"),
 ]
 REQUEST = TypeAdapter(Request)
+
+
+def encode_request(request: Request) -> bytes:
+    return request.model_dump_json().encode() + b"\n"
 
 
 class DisplayState(BaseModel):
@@ -131,7 +164,23 @@ class DisplayState(BaseModel):
         )
 
 
+def decode_display(state: DisplayState) -> Display:
+    decoded_modes = tuple(decode_mode(mode) for mode in state.available_modes)
+    available = (
+        NoDisplayModes()
+        if not decoded_modes
+        else DisplayModes((decoded_modes[0], *decoded_modes[1:]))
+    )
+    return Display(
+        key=state.key,
+        settings=decode_settings(state.settings, enabled=state.enabled),
+        available_modes=available,
+        connector=state.connector,
+    )
+
+
 class DisplayPreview(BaseModel):
+    key: DisplayKey
     connector: str
     x: int
     y: int
@@ -144,6 +193,7 @@ class DisplayPreview(BaseModel):
     def from_display(cls, display: Display) -> DisplayPreview:
         settings = display.settings
         return cls(
+            key=display.key,
             connector=display.connector,
             x=settings.position.x,
             y=settings.position.y,
@@ -154,10 +204,21 @@ class DisplayPreview(BaseModel):
         )
 
 
+def decode_preview(preview: DisplayPreview) -> tuple[DisplayKey, DisplaySettings]:
+    settings = DisplaySettings(
+        mode=decode_mode(preview.mode),
+        position=Position(preview.x, preview.y),
+        scale=preview.scale,
+        rotation=preview.rotation,
+        enabled=preview.enabled,
+    )
+    return preview.key, settings
+
+
 class LayoutState(BaseModel):
     displays: list[DisplayState]
     layouts: tuple[str, ...]
-    active_profile: str | None
+    active_layout: str | None
 
 
 class Acknowledgement(BaseModel):
@@ -179,17 +240,27 @@ class LayoutNamesReply(BaseModel):
 class FailureCode(StrEnum):
     INVALID_REQUEST = "invalid_request"
     CONNECTED_DISPLAYS_CHANGED = "connected_displays_changed"
-    ACTIVE_PROFILE_CHANGED = "active_profile_changed"
+    ACTIVE_LAYOUT_CHANGED = "active_layout_changed"
     UNSUPPORTED_MODE = "unsupported_mode"
     LAYOUT_NOT_FOUND = "layout_not_found"
-    ACTIVE_PROFILE_DELETION = "active_profile_deletion"
+    ACTIVE_LAYOUT_DELETION = "active_layout_deletion"
+    NO_CONNECTED_DISPLAYS = "no_connected_displays"
     REJECTED = "rejected"
     OPERATION_FAILED = "operation_failed"
 
 
 class Failure(BaseModel):
-    code: FailureCode = Field(exclude=True)
+    code: FailureCode
     error: str
 
 
 type Response = Acknowledgement | StateReply | PreviewReply | LayoutNamesReply | Failure
+
+
+def parse_reply[T: BaseModel](data: bytes, reply_type: type[T]) -> T | Failure:
+    raw: object = json.loads(data)
+    if not isinstance(raw, dict):
+        raise ValueError("Response must be a JSON object")
+    if "error" in raw:
+        return Failure.model_validate(raw)
+    return reply_type.model_validate(raw)

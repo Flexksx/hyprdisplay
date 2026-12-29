@@ -34,7 +34,7 @@ def main() -> None:
         )
         return
     lock = threading.RLock()
-    session = layouts.ProfileSession()
+    session = layouts.LayoutSession()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.connect(str(settings.event_socket_path()))
         with Server(settings, lock, session) as server:

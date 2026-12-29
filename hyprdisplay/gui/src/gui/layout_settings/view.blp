@@ -1,7 +1,7 @@
 using Gtk 4.0;
 
 template $HyprdisplayLayoutSettings : Gtk.Window {
-  title: "Layout profiles";
+  title: "Layouts";
   modal: true;
   hide-on-close: true;
   destroy-with-parent: true;
@@ -24,7 +24,7 @@ template $HyprdisplayLayoutSettings : Gtk.Window {
       visible: false;
 
       Gtk.Label {
-        label: "Switch to a saved profile";
+        label: "Saved layouts";
         xalign: 0;
         styles ["heading"]
       }
@@ -41,7 +41,7 @@ template $HyprdisplayLayoutSettings : Gtk.Window {
           activate-on-single-click: false;
           row-selected => $row_selected();
           row-activated => $activate_selected();
-          accessibility { label: "Saved profiles"; }
+          accessibility { label: "Saved layouts"; }
         }
       }
 
@@ -59,11 +59,11 @@ template $HyprdisplayLayoutSettings : Gtk.Window {
 
         Gtk.Button switch_button {
           icon-name: "object-select-symbolic";
-          tooltip-text: "Apply selected profile without changing Default";
+          tooltip-text: "Use selected layout without changing Default";
           sensitive: false;
           clicked => $activate_selected();
           styles ["suggested-action"]
-          accessibility { label: "Apply selected profile"; }
+          accessibility { label: "Use selected layout"; }
         }
       }
 
@@ -71,7 +71,7 @@ template $HyprdisplayLayoutSettings : Gtk.Window {
     }
 
     Gtk.Label {
-      label: "Save the current arrangement";
+      label: "Save current arrangement as a layout";
       xalign: 0;
       styles ["heading"]
     }

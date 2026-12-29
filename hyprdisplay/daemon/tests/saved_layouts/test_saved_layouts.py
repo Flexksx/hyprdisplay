@@ -1,12 +1,10 @@
 from collections.abc import Callable
 from pathlib import Path
 
-import pytest
-
 from core_model.display import Display
-from core_model.layout import CustomLayoutKey, Layout, capture_layout
+from core_model.layout import CustomLayoutKey, Layout, NoConnectedDisplays, capture_layout
 from daemon.layouts.files import read_named_layouts, write_named_layouts
-from daemon.layouts.service import ProfileSession, delete_named, save_named
+from daemon.layouts.service import LayoutSession, delete_named, save_named
 
 
 def test_named_layout_deletion_only_affects_the_connected_monitor_set(
@@ -23,7 +21,7 @@ def test_named_layout_deletion_only_affects_the_connected_monitor_set(
 
     names = delete_named(
         key,
-        session=ProfileSession(),
+        session=LayoutSession(),
         hyprctl="hyprctl",
         layout_path=tmp_path / "layouts.json",
     )
@@ -39,11 +37,11 @@ def test_save_rejects_a_named_layout_without_displays(
     record_display_changes(())
     named_path = tmp_path / "named-layouts.json"
 
-    with pytest.raises(ValueError, match="Connect a display"):
-        save_named(
-            Layout(CustomLayoutKey("Empty"), ()),
-            hyprctl="hyprctl",
-            layout_path=tmp_path / "layouts.json",
-        )
+    outcome = save_named(
+        Layout(CustomLayoutKey("Empty"), ()),
+        hyprctl="hyprctl",
+        layout_path=tmp_path / "layouts.json",
+    )
 
+    assert outcome == NoConnectedDisplays()
     assert read_named_layouts(named_path) == []

@@ -1,24 +1,34 @@
 from core_model import DisplayScale, Rotation
-from gui.layout_editor import LayoutModel
+from core_model.display import DisplayMode
+from gui.layout_editor import (
+    EditorState,
+    LayoutModel,
+    set_selected_enabled,
+    set_selected_mode,
+    set_selected_rotation,
+    set_selected_scale,
+)
 
 ROTATIONS = tuple(Rotation)
+ROTATION_LABELS = ("Normal", "90° clockwise", "180°", "270° clockwise")
 
 
 class OutputSettingsController:
     def __init__(self, model: LayoutModel) -> None:
         self.model = model
 
-    def select_mode(self, index: int, mode: int | None) -> None:
-        draft = self.model.drafts[index]
-        if mode is not None and not 0 <= mode < len(draft.display["available_modes"]):
-            raise ValueError("Display mode is no longer available")
-        draft.change.mode = mode
+    def set_mode(self, mode: DisplayMode) -> EditorState:
+        self.model.state = set_selected_mode(self.model.state, mode)
+        return self.model.state
 
-    def set_enabled(self, index: int, *, enabled: bool) -> None:
-        self.model.drafts[index].change.enabled = enabled
+    def set_enabled(self, *, enabled: bool) -> EditorState:
+        self.model.state = set_selected_enabled(self.model.state, enabled=enabled)
+        return self.model.state
 
-    def set_scale(self, index: int, scale: float) -> None:
-        self.model.drafts[index].change.scale = DisplayScale(scale)
+    def set_scale(self, scale: DisplayScale) -> EditorState:
+        self.model.state = set_selected_scale(self.model.state, scale)
+        return self.model.state
 
-    def set_rotation(self, index: int, rotation: int) -> None:
-        self.model.drafts[index].change.rotation = Rotation(rotation)
+    def set_rotation(self, rotation: Rotation) -> EditorState:
+        self.model.state = set_selected_rotation(self.model.state, rotation)
+        return self.model.state

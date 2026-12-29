@@ -4,21 +4,24 @@ set working-directory := "../.."
 default:
     just --list --justfile {{source_file()}}
 
-all: core daemon gui mock repo
+all: core protocol daemon gui mock repo
 
 core *FLAGS:
     uv run --package hyprdisplay-core-model --directory hyprdisplay/core-model pytest {{FLAGS}}
 
+protocol *FLAGS:
+    uv run --package hyprdisplay-protocol --directory hyprdisplay/protocol pytest {{FLAGS}}
+
 daemon *FLAGS:
-    uv run --package daemon --directory hyprdisplay/daemon pytest {{FLAGS}}
+    uv run --package hyprdisplay-daemon --directory hyprdisplay/daemon pytest {{FLAGS}}
 
 gui *FLAGS:
     just gui-blueprints
-    uv run --package gui --directory hyprdisplay/gui pytest {{FLAGS}}
+    uv run --package hyprdisplay-gui --directory hyprdisplay/gui pytest {{FLAGS}}
 
 mock *FLAGS:
     uv run --package mock --directory tools/mock-hyprland pytest {{FLAGS}}
 
 repo *FLAGS:
-    uv sync --inexact --package daemon --package mock
+    uv sync --inexact --package hyprdisplay-daemon --package mock
     uv run --package mock pytest tests {{FLAGS}}

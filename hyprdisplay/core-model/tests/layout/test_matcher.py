@@ -68,7 +68,7 @@ def test_default_layout_for_rejects_nonmatching_display_sets(
     assert find_layout(DefaultLayoutKey.KEY, current, (saved,)) is None
 
 
-def test_default_layout_for_does_not_select_a_named_profile(display: Display) -> None:
+def test_default_layout_for_does_not_select_a_named_layout(display: Display) -> None:
     current = display_set_from_displays((display,))
     gaming = capture_layout(CustomLayoutKey("default"), (display,))
 

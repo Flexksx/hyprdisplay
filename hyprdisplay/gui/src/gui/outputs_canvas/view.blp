@@ -5,10 +5,25 @@ template $HyprdisplayLayoutCanvas : Gtk.DrawingArea {
   vexpand: true;
   content-width: 360;
   content-height: 300;
+  focusable: true;
+
+  accessibility {
+    label: "Display arrangement";
+    description: "Displays can be selected and moved with the arrow keys.";
+  }
 
   Gtk.GestureDrag drag_gesture {
     drag-begin => $drag_begin();
     drag-update => $drag_update();
     drag-end => $drag_end();
+  }
+
+  Gtk.EventControllerMotion motion_controller {
+    motion => $pointer_moved();
+    leave => $pointer_left();
+  }
+
+  Gtk.EventControllerKey key_controller {
+    key-pressed => $key_pressed();
   }
 }

@@ -27,7 +27,7 @@ exclude = ["*.blp"]
 [tool.hatch.build.targets.wheel.hooks.custom]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "compile-blueprints.sh", "hatch_build.py", "hyprdisplay-gui.desktop", "README.md"]
+include = ["src", "compile-blueprints.sh", "hatch_build.py", "hyprdisplay-gui.desktop", "hyprdisplay.png", "README.md"]
 exclude = ["*.ui"]
 
 [tool.pytest.ini_options]

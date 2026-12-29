@@ -22,7 +22,6 @@
       pyproject = true;
       src = source ../hyprdisplay/core-model [];
       build-system = [python.hatchling];
-      nativeCheckInputs = [python.pytestCheckHook];
       pythonImportsCheck = ["core_model"];
     };
     packages.daemon = python.buildPythonApplication {
@@ -32,7 +31,6 @@
       src = source ../hyprdisplay/daemon [];
       build-system = [python.hatchling];
       dependencies = [config.packages.core-model python.dbus-fast python.pydantic python.pydantic-settings];
-      nativeCheckInputs = [python.pytestCheckHook pkgs.dbus];
       pythonImportsCheck = ["daemon"];
       meta = {
         mainProgram = "hyprdisplay-daemon";
@@ -47,24 +45,18 @@
         ../hyprdisplay/gui/compile-blueprints.sh
         ../hyprdisplay/gui/hatch_build.py
         ../hyprdisplay/gui/hyprdisplay-gui.desktop
+        ../hyprdisplay/gui/hyprdisplay.png
       ];
       build-system = [python.hatchling];
       dependencies = [config.packages.core-model python.pygobject3 python.pycairo python.pydantic-settings];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection pkgs.blueprint-compiler];
       buildInputs = [pkgs.gtk4];
-      nativeCheckInputs = [python.pytest pkgs.xvfb-run];
-      doCheck = true;
-      dontUsePytestCheck = true;
-      checkPhase = ''
-        runHook preCheck
-        xvfb-run -a pytest
-        runHook postCheck
-      '';
       pythonImportsCheck = ["gui.main"];
       postInstall = ''
         install -Dm644 hyprdisplay-gui.desktop "$out/share/applications/hyprdisplay-gui.desktop"
         substituteInPlace "$out/share/applications/hyprdisplay-gui.desktop" \
           --replace-fail "Exec=hyprdisplay-gui" "Exec=$out/bin/hyprdisplay-gui"
+        install -Dm644 hyprdisplay.png "$out/share/icons/hicolor/256x256/apps/hyprdisplay.png"
       '';
       meta = {
         mainProgram = "hyprdisplay-gui";

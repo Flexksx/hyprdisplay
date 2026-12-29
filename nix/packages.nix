@@ -5,6 +5,7 @@
     ...
   }: let
     python = pkgs.python314Packages;
+    icon = ../hyprdisplay/gui/hyprdisplay.png;
     source = path: extraFiles:
       pkgs.lib.fileset.toSource {
         root = path;
@@ -32,6 +33,9 @@
       build-system = [python.hatchling];
       dependencies = [config.packages.core-model python.dbus-fast python.pydantic python.pydantic-settings];
       pythonImportsCheck = ["daemon"];
+      postInstall = ''
+        install -Dm644 ${icon} "$out/share/icons/hicolor/256x256/apps/hyprdisplay.png"
+      '';
       meta = {
         mainProgram = "hyprdisplay-daemon";
         platforms = pkgs.lib.platforms.linux;
@@ -56,7 +60,7 @@
         install -Dm644 hyprdisplay-gui.desktop "$out/share/applications/hyprdisplay-gui.desktop"
         substituteInPlace "$out/share/applications/hyprdisplay-gui.desktop" \
           --replace-fail "Exec=hyprdisplay-gui" "Exec=$out/bin/hyprdisplay-gui"
-        install -Dm644 hyprdisplay.png "$out/share/icons/hicolor/256x256/apps/hyprdisplay.png"
+        install -Dm644 ${icon} "$out/share/icons/hicolor/256x256/apps/hyprdisplay.png"
       '';
       meta = {
         mainProgram = "hyprdisplay-gui";

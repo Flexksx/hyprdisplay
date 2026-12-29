@@ -72,6 +72,19 @@ async def _exercise_tray(displays: DisplaySet) -> None:
     tray = asyncio.create_task(publish(lambda: profiles, activate))
     try:
         destination = await asyncio.wait_for(registered, timeout=5)
+        icon = await watcher.call(
+            Message(
+                destination=destination,
+                path=ITEM_PATH,
+                interface="org.freedesktop.DBus.Properties",
+                member="Get",
+                signature="ss",
+                body=["org.kde.StatusNotifierItem", "IconName"],
+            )
+        )
+        assert icon is not None
+        assert icon.message_type == MessageType.METHOD_RETURN, icon.body
+        assert icon.body == [Variant("s", "hyprdisplay")]
         model = await watcher.call(
             Message(
                 destination=destination,

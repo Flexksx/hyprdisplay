@@ -66,7 +66,7 @@ class StatusNotifierItem(ServiceInterface):
 
     @dbus_property(READ, name="IconName")
     def icon_name(self) -> DBusStr:
-        return "video-display"
+        return "hyprdisplay"
 
     @dbus_property(READ, name="ItemIsMenu")
     def item_is_menu(self) -> DBusBool:

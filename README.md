@@ -36,9 +36,10 @@ modules. Import one module into your configuration and enable the service:
 ```
 
 The service runs as a user service in the graphical session. The session must import
-`HYPRLAND_INSTANCE_SIGNATURE` and `XDG_RUNTIME_DIR` into the systemd user environment. Hyprland
-session managers such as UWSM do this. Run `hyprdisplay-gui` or launch Hyprdisplay from the app menu.
-Use `journalctl --user -u hyprdisplay` to inspect daemon logs.
+`HYPRLAND_INSTANCE_SIGNATURE`, `XDG_RUNTIME_DIR` and a `PATH` containing `hyprctl` into the systemd
+user environment. Hyprland session managers such as UWSM do this. The daemon resolves `hyprctl`
+from `PATH`; set `HYPRDISPLAY_HYPRCTL` to override it. Run `hyprdisplay-gui` or launch Hyprdisplay
+from the app menu. Use `journalctl --user -u hyprdisplay` to inspect daemon logs.
 
 To build without enabling the service, run `nix build .#daemon` or
 `nix build .#gui`.

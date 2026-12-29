@@ -16,10 +16,10 @@ in {
     environment.systemPackages = [packages.daemon] ++ lib.optional cfg.gui.enable packages.gui;
     systemd.user.services.hyprdisplay = {
       description = "Hyprland display layout daemon";
+      enableDefaultPath = false;
       after = ["graphical-session-pre.target"];
       partOf = ["graphical-session.target"];
       wantedBy = ["graphical-session.target"];
-      environment.HYPRDISPLAY_HYPRCTL = "${pkgs.hyprland}/bin/hyprctl";
       serviceConfig = {
         ExecStart = "${packages.daemon}/bin/hyprdisplay-daemon";
         Restart = "on-failure";

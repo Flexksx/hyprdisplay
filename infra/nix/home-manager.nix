@@ -22,7 +22,6 @@ in {
       };
       Service = {
         ExecStart = "${packages.daemon}/bin/hyprdisplay-daemon";
-        Environment = "HYPRDISPLAY_HYPRCTL=${pkgs.hyprland}/bin/hyprctl";
         Restart = "on-failure";
         RestartSec = 3;
       };

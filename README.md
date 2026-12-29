@@ -21,8 +21,9 @@ with isolated sockets and configuration. `just test all` also runs the package t
 
 ## Nix
 
-The flake provides `daemon`, `gui`, and `core-model` packages, plus NixOS and Home Manager
-modules. Import one module into your configuration and enable the service:
+The flake provides `hyprdisplay-daemon`, `hyprdisplay-gui`, and `hyprdisplay-core-model` packages,
+plus NixOS and Home Manager modules. Import one module into your configuration and enable the
+service:
 
 ```nix
 {
@@ -41,5 +42,5 @@ user environment. Hyprland session managers such as UWSM do this. The daemon res
 from `PATH`; set `HYPRDISPLAY_HYPRCTL` to override it. Run `hyprdisplay-gui` or launch Hyprdisplay
 from the app menu. Use `journalctl --user -u hyprdisplay` to inspect daemon logs.
 
-To build without enabling the service, run `nix build .#daemon` or
-`nix build .#gui`.
+To build without enabling the service, run `nix build .#hyprdisplay-daemon` or
+`nix build .#hyprdisplay-gui`.

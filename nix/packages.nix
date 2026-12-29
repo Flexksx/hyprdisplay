@@ -17,7 +17,7 @@
           ++ extraFiles);
       };
   in {
-    packages.core-model = python.buildPythonPackage {
+    packages.hyprdisplay-core-model = python.buildPythonPackage {
       pname = "hyprdisplay-core-model";
       version = "0.1.0";
       pyproject = true;
@@ -25,13 +25,13 @@
       build-system = [python.hatchling];
       pythonImportsCheck = ["core_model"];
     };
-    packages.daemon = python.buildPythonApplication {
-      pname = "daemon";
+    packages.hyprdisplay-daemon = python.buildPythonApplication {
+      pname = "hyprdisplay-daemon";
       version = "0.1.0";
       pyproject = true;
       src = source ../hyprdisplay/daemon [];
       build-system = [python.hatchling];
-      dependencies = [config.packages.core-model python.dbus-fast python.pydantic python.pydantic-settings];
+      dependencies = [config.packages.hyprdisplay-core-model python.dbus-fast python.pydantic python.pydantic-settings];
       pythonImportsCheck = ["daemon"];
       postInstall = ''
         install -Dm644 ${icon} "$out/share/icons/hicolor/256x256/apps/hyprdisplay.png"
@@ -41,8 +41,8 @@
         platforms = pkgs.lib.platforms.linux;
       };
     };
-    packages.gui = python.buildPythonApplication {
-      pname = "gui";
+    packages.hyprdisplay-gui = python.buildPythonApplication {
+      pname = "hyprdisplay-gui";
       version = "0.1.0";
       pyproject = true;
       src = source ../hyprdisplay/gui [
@@ -52,7 +52,7 @@
         ../hyprdisplay/gui/hyprdisplay.png
       ];
       build-system = [python.hatchling];
-      dependencies = [config.packages.core-model python.pygobject3 python.pycairo python.pydantic-settings];
+      dependencies = [config.packages.hyprdisplay-core-model python.pygobject3 python.pycairo python.pydantic-settings];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection pkgs.blueprint-compiler];
       buildInputs = [pkgs.gtk4];
       pythonImportsCheck = ["gui.main"];
@@ -67,7 +67,7 @@
         platforms = pkgs.lib.platforms.linux;
       };
     };
-    packages.default = self.packages.${pkgs.stdenv.hostPlatform.system}.gui;
+    packages.default = self.packages.${pkgs.stdenv.hostPlatform.system}.hyprdisplay-gui;
   };
   flake.nixosModules.default = import ../infra/nix/nixos.nix self;
   flake.homeManagerModules.default = import ../infra/nix/home-manager.nix self;

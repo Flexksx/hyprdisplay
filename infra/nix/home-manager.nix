@@ -13,7 +13,7 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [packages.daemon] ++ lib.optional cfg.gui.enable packages.gui;
+    home.packages = [packages.hyprdisplay-daemon] ++ lib.optional cfg.gui.enable packages.hyprdisplay-gui;
     systemd.user.services.hyprdisplay = {
       Unit = {
         Description = "Hyprland display layout daemon";
@@ -21,7 +21,7 @@ in {
         PartOf = ["graphical-session.target"];
       };
       Service = {
-        ExecStart = "${packages.daemon}/bin/hyprdisplay-daemon";
+        ExecStart = "${packages.hyprdisplay-daemon}/bin/hyprdisplay-daemon";
         Restart = "on-failure";
         RestartSec = 3;
       };

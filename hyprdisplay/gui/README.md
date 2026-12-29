@@ -47,7 +47,7 @@ signal bindings. GTK loads the compiled templates through PyGObject. Python supp
 handles interactions and daemon requests, and draws the monitor arrangement.
 
 The Nix development shell provides `blueprint-compiler`. `just start gui` and `just test gui`
-recompile the templates before running. `just build gui` and `nix build .#gui` compile them into
+recompile the templates before running. `just build gui` and `nix build .#hyprdisplay-gui` compile them into
 the Python wheel. The installed GUI does not need the compiler. Edit the `.blp` sources, not the
 generated `.ui` files. Run `xvfb-run -a env GDK_BACKEND=x11 just test gui` to exercise the GTK
 interaction test without a graphical session.

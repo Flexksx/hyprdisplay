@@ -15,12 +15,6 @@
           ]
           ++ extraFiles);
       };
-    desktop = pkgs.makeDesktopItem {
-      name = "hyprdisplay-gui";
-      desktopName = "Hyprdisplay";
-      exec = "hyprdisplay-gui";
-      categories = ["Settings" "HardwareSettings"];
-    };
   in {
     packages.core-model = python.buildPythonPackage {
       pname = "hyprdisplay-core-model";
@@ -52,6 +46,7 @@
       src = source ../hyprdisplay/gui [
         ../hyprdisplay/gui/compile-blueprints.sh
         ../hyprdisplay/gui/hatch_build.py
+        ../hyprdisplay/gui/hyprdisplay-gui.desktop
       ];
       build-system = [python.hatchling];
       dependencies = [config.packages.core-model python.pygobject3 python.pycairo python.pydantic-settings];
@@ -67,8 +62,7 @@
       '';
       pythonImportsCheck = ["gui.main"];
       postInstall = ''
-        mkdir -p "$out/share/applications"
-        cp ${desktop}/share/applications/*.desktop "$out/share/applications/"
+        install -Dm644 hyprdisplay-gui.desktop "$out/share/applications/hyprdisplay-gui.desktop"
         substituteInPlace "$out/share/applications/hyprdisplay-gui.desktop" \
           --replace-fail "Exec=hyprdisplay-gui" "Exec=$out/bin/hyprdisplay-gui"
       '';

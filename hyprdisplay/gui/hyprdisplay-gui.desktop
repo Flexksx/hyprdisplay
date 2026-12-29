@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Hyprdisplay
+Exec=hyprdisplay-gui
+Categories=Settings;HardwareSettings;
+Version=1.5

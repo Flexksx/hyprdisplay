@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from typing import cast
+
 import gi
 import pytest
 
@@ -38,6 +41,41 @@ def test_gui_follows_system_dark_and_light_preferences(gtk_app: Gtk.Application)
     assert settings.get_property(dark_preference) is True
     settings.set_property(scheme, Gtk.InterfaceColorScheme.LIGHT)
     assert settings.get_property(dark_preference) is False
+
+
+def test_color_scheme_update_ignores_reentrant_scheme_notification() -> None:
+    scheme = "gtk-interface-color-scheme"
+    dark_preference = "gtk-application-prefer-dark-theme"
+
+    class ReentrantSettings:
+        def __init__(self) -> None:
+            self.values: dict[str, object] = {
+                scheme: Gtk.InterfaceColorScheme.DARK,
+                dark_preference: False,
+            }
+            self.callbacks: list[Callable[..., None]] = []
+
+        def find_property(self, name: str) -> object | None:
+            return object() if name in self.values else None
+
+        def get_property(self, name: str) -> object:
+            return self.values[name]
+
+        def set_property(self, name: str, value: object) -> None:
+            self.values[name] = value
+            if name == dark_preference:
+                for callback in self.callbacks:
+                    callback(self, None)
+
+        def connect(self, signal: str, callback: Callable[..., None]) -> None:
+            if signal == f"notify::{scheme}":
+                self.callbacks.append(callback)
+
+    settings = ReentrantSettings()
+
+    follow_system_color_scheme(cast(Gtk.Settings, settings))
+
+    assert settings.values[dark_preference] is True
 
 
 def _monitor(connector: str) -> dict[str, object]:

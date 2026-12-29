@@ -20,8 +20,12 @@ def follow_system_color_scheme(settings: Gtk.Settings | None) -> None:
         return
     dark_preference = "gtk-application-prefer-dark-theme"
     theme_default = settings.get_property(dark_preference)
+    updating = False
 
     def update(current: Gtk.Settings, *_: object) -> None:
+        nonlocal updating
+        if updating:
+            return
         match current.get_property(scheme):
             case Gtk.InterfaceColorScheme.DARK:
                 prefer_dark = True
@@ -29,7 +33,13 @@ def follow_system_color_scheme(settings: Gtk.Settings | None) -> None:
                 prefer_dark = False
             case _:
                 prefer_dark = theme_default
-        current.set_property(dark_preference, prefer_dark)
+        if current.get_property(dark_preference) == prefer_dark:
+            return
+        updating = True
+        try:
+            current.set_property(dark_preference, prefer_dark)
+        finally:
+            updating = False
 
     settings.connect(f"notify::{scheme}", update)
     update(settings)

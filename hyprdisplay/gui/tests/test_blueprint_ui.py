@@ -166,6 +166,7 @@ def test_display_selected_in_sidebar_can_be_dragged_out_of_overlap(
         LayoutSettingsController(model, request),
     )
     try:
+        window.present()
         row = window.display_list.get_row_at_index(1)
         assert row is not None
         window.display_list.select_row(row)
@@ -267,6 +268,7 @@ def test_named_layout_create_from_empty_sidebar(
         LayoutSettingsController(model, request),
     )
     try:
+        window.present()
         assert window.named_layouts_label.get_text() == "Create"
         window.named_layouts_button.emit("clicked")
         picker = window.layout_view
@@ -304,6 +306,7 @@ def test_deleting_last_named_layout_restores_create_action(gtk_app: Gtk.Applicat
         LayoutSettingsController(model, request),
     )
     try:
+        window.present()
         window.named_layouts_button.emit("clicked")
         picker = window.layout_view
         picker.layouts.select_row(picker.layouts.get_row_at_index(0))

@@ -57,7 +57,14 @@
       dependencies = [config.packages.core-model python.pygobject3 python.pycairo python.pydantic-settings];
       nativeBuildInputs = [pkgs.wrapGAppsHook4 pkgs.gobject-introspection pkgs.blueprint-compiler];
       buildInputs = [pkgs.gtk4];
-      nativeCheckInputs = [python.pytestCheckHook];
+      nativeCheckInputs = [python.pytest pkgs.xvfb-run];
+      doCheck = true;
+      dontUsePytestCheck = true;
+      checkPhase = ''
+        runHook preCheck
+        xvfb-run -a pytest
+        runHook postCheck
+      '';
       pythonImportsCheck = ["gui.main"];
       postInstall = ''
         mkdir -p "$out/share/applications"

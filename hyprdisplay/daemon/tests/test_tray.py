@@ -1,5 +1,6 @@
 import asyncio
 import subprocess
+from pathlib import Path
 from shutil import which
 
 import pytest
@@ -12,14 +13,27 @@ from core_model.layout import CustomLayoutKey, DefaultLayoutKey, LayoutKey
 from daemon.tray import ITEM_PATH, MENU_PATH, WATCHER, Profiles, publish
 
 
+def _dbus_session_config(executable: str) -> Path | None:
+    for candidate in (
+        Path(executable).resolve().parent.parent / "share/dbus-1/session.conf",
+        Path("/etc/dbus-1/session.conf"),
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def test_tray_publishes_default_before_named_profiles_and_applies_clicked_layout(
     display: Display, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     executable = which("dbus-daemon")
     if executable is None:
         pytest.skip("Tray test requires a private D-Bus session")
+    config = _dbus_session_config(executable)
+    command = [executable, "--nofork", "--address=unix:tmpdir=/tmp", "--print-address=1"]
+    command += ["--config-file", str(config)] if config is not None else ["--session"]
     with subprocess.Popen(
-        [executable, "--session", "--nofork", "--address=unix:tmpdir=/tmp", "--print-address=1"],
+        command,
         stdout=subprocess.PIPE,
         text=True,
     ) as daemon:

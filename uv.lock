@@ -4,9 +4,9 @@ requires-python = ">=3.14"
 
 [manifest]
 members = [
-    "daemon",
-    "gui",
     "hyprdisplay-core-model",
+    "hyprdisplay-daemon",
+    "hyprdisplay-gui",
     "mock",
 ]
 
@@ -121,39 +121,6 @@ wheels = [
 ]
 
 [[package]]
-name = "daemon"
-version = "0.1.0"
-source = { editable = "hyprdisplay/daemon" }
-dependencies = [
-    { name = "dbus-fast" },
-    { name = "hyprdisplay-core-model" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "import-linter" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "dbus-fast", specifier = ">=4" },
-    { name = "hyprdisplay-core-model", editable = "hyprdisplay/core-model" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pydantic-settings", specifier = ">=2.12" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "import-linter", specifier = ">=2.17" },
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "pytest-cov", specifier = ">=7.1.0" },
-]
-
-[[package]]
 name = "dbus-fast"
 version = "5.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -244,7 +211,59 @@ wheels = [
 ]
 
 [[package]]
-name = "gui"
+name = "hyprdisplay-core-model"
+version = "0.1.0"
+source = { editable = "hyprdisplay/core-model" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "import-linter" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "import-linter", specifier = ">=2.17" },
+    { name = "pytest", specifier = ">=9.1" },
+]
+
+[[package]]
+name = "hyprdisplay-daemon"
+version = "0.1.0"
+source = { editable = "hyprdisplay/daemon" }
+dependencies = [
+    { name = "dbus-fast" },
+    { name = "hyprdisplay-core-model" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "import-linter" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dbus-fast", specifier = ">=4" },
+    { name = "hyprdisplay-core-model", editable = "hyprdisplay/core-model" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pydantic-settings", specifier = ">=2.12" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "import-linter", specifier = ">=2.17" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "pytest-cov", specifier = ">=7.1.0" },
+]
+
+[[package]]
+name = "hyprdisplay-gui"
 version = "0.1.0"
 source = { editable = "hyprdisplay/gui" }
 dependencies = [
@@ -267,25 +286,6 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.12" },
     { name = "pygobject", specifier = ">=3.50" },
 ]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "import-linter", specifier = ">=2.17" },
-    { name = "pytest", specifier = ">=9.1" },
-]
-
-[[package]]
-name = "hyprdisplay-core-model"
-version = "0.1.0"
-source = { editable = "hyprdisplay/core-model" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "import-linter" },
-    { name = "pytest" },
-]
-
-[package.metadata]
 
 [package.metadata.requires-dev]
 dev = [

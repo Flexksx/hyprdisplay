@@ -1,16 +1,23 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from core_model.display import (
     Display,
     DisplayKey,
-    DisplayMode,
     DisplayScale,
     DisplaySettings,
+    NoDisplayModes,
     Position,
     Rotation,
+)
+from daemon.display_payload import (
+    DisplayModePayload,
+    DisplaySettingsPayload,
+    decode_mode,
+    encode_mode,
+    encode_settings,
 )
 
 
@@ -19,7 +26,7 @@ class MonitorPlacementPayload(BaseModel):
     x: int
     y: int
     key: DisplayKey
-    mode: DisplayMode
+    mode: DisplayModePayload
     enabled: bool
     scale: DisplayScale
     rotation: Rotation
@@ -28,7 +35,7 @@ class MonitorPlacementPayload(BaseModel):
         return (
             self.key,
             DisplaySettings(
-                mode=self.mode,
+                mode=decode_mode(self.mode),
                 position=Position(self.x, self.y),
                 scale=self.scale,
                 rotation=self.rotation,
@@ -47,41 +54,47 @@ class Action(StrEnum):
     DELETE = "delete"
 
 
-class StateRequest(BaseModel):
+class RequestMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class StateRequest(RequestMessage):
     action: Literal[Action.STATE]
 
 
-class ApplyRequest(BaseModel):
+class ApplyRequest(RequestMessage):
     action: Literal[Action.APPLY]
     displays: list[MonitorPlacementPayload]
 
 
-class ApplyNamedRequest(BaseModel):
+class ApplyNamedRequest(RequestMessage):
     action: Literal[Action.APPLY_NAMED]
     name: str
     displays: list[MonitorPlacementPayload]
 
 
-class SaveRequest(BaseModel):
+class SaveRequest(RequestMessage):
     action: Literal[Action.SAVE]
     name: str
     displays: list[MonitorPlacementPayload]
 
 
-class LoadRequest(BaseModel):
+class LoadRequest(RequestMessage):
     action: Literal[Action.LOAD]
     name: str
+    keys: list[DisplayKey] | None = None
 
 
-class ActivateRequest(BaseModel):
+class ActivateRequest(RequestMessage):
     action: Literal[Action.ACTIVATE]
     name: str | None
     keys: list[DisplayKey]
 
 
-class DeleteRequest(BaseModel):
+class DeleteRequest(RequestMessage):
     action: Literal[Action.DELETE]
     name: str
+    keys: list[DisplayKey] | None = None
 
 
 type Request = Annotated[
@@ -95,36 +108,34 @@ type Request = Annotated[
     Field(discriminator="action"),
 ]
 REQUEST = TypeAdapter(Request)
-DISPLAY_SETTINGS = TypeAdapter(DisplaySettings)
 
 
 class DisplayState(BaseModel):
     key: DisplayKey
-    settings: DisplaySettings
-    available_modes: tuple[DisplayMode, ...]
+    settings: DisplaySettingsPayload
+    available_modes: tuple[DisplayModePayload, ...]
     connector: str
     enabled: bool
 
     @classmethod
     def from_display(cls, display: Display) -> DisplayState:
+        modes = display.available_modes
         return cls(
             key=display.key,
-            settings=display.settings,
-            available_modes=display.available_modes,
+            settings=encode_settings(display.settings),
+            available_modes=()
+            if isinstance(modes, NoDisplayModes)
+            else tuple(map(encode_mode, sorted(modes.modes, reverse=True))),
             connector=display.connector,
             enabled=display.settings.enabled,
         )
-
-    @field_serializer("settings")
-    def serialize_settings(self, settings: DisplaySettings) -> object:
-        return DISPLAY_SETTINGS.dump_python(settings, mode="json", exclude={"enabled"})
 
 
 class DisplayPreview(BaseModel):
     connector: str
     x: int
     y: int
-    mode: DisplayMode
+    mode: DisplayModePayload
     enabled: bool
     scale: DisplayScale
     rotation: Rotation
@@ -136,7 +147,7 @@ class DisplayPreview(BaseModel):
             connector=display.connector,
             x=settings.position.x,
             y=settings.position.y,
-            mode=settings.mode,
+            mode=encode_mode(settings.mode),
             enabled=settings.enabled,
             scale=settings.scale,
             rotation=settings.rotation,
@@ -149,12 +160,36 @@ class LayoutState(BaseModel):
     active_profile: str | None
 
 
-class Success(BaseModel):
-    result: LayoutState | list[DisplayPreview] | tuple[str, ...] | None = None
+class Acknowledgement(BaseModel):
+    result: None = None
+
+
+class StateReply(BaseModel):
+    result: LayoutState
+
+
+class PreviewReply(BaseModel):
+    result: list[DisplayPreview]
+
+
+class LayoutNamesReply(BaseModel):
+    result: tuple[str, ...]
+
+
+class FailureCode(StrEnum):
+    INVALID_REQUEST = "invalid_request"
+    CONNECTED_DISPLAYS_CHANGED = "connected_displays_changed"
+    ACTIVE_PROFILE_CHANGED = "active_profile_changed"
+    UNSUPPORTED_MODE = "unsupported_mode"
+    LAYOUT_NOT_FOUND = "layout_not_found"
+    ACTIVE_PROFILE_DELETION = "active_profile_deletion"
+    REJECTED = "rejected"
+    OPERATION_FAILED = "operation_failed"
 
 
 class Failure(BaseModel):
+    code: FailureCode = Field(exclude=True)
     error: str
 
 
-type Response = Success | Failure
+type Response = Acknowledgement | StateReply | PreviewReply | LayoutNamesReply | Failure

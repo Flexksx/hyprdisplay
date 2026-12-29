@@ -7,7 +7,7 @@ from dbus_fast import Message, Variant
 from dbus_fast.aio import MessageBus
 from dbus_fast.constants import MessageType
 
-from core_model.display import Display, DisplaySet
+from core_model.display import Display, DisplaySet, display_set_from_displays
 from core_model.layout import CustomLayoutKey, DefaultLayoutKey, LayoutKey
 from daemon.tray import ITEM_PATH, MENU_PATH, WATCHER, Profiles, publish
 
@@ -28,7 +28,7 @@ def test_tray_publishes_default_before_named_profiles_and_applies_clicked_layout
             address = daemon.stdout.readline().strip()
             assert address
             monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", address)
-            asyncio.run(_exercise_tray(DisplaySet.from_displays((display,))))
+            asyncio.run(_exercise_tray(display_set_from_displays((display,))))
         finally:
             daemon.terminate()
             daemon.wait(timeout=5)

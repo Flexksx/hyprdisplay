@@ -15,6 +15,6 @@ The GUI uses core scale and rotation types and sends layout requests to the daem
 Keep display decisions separate from Hyprland I/O. Keep the mock compositor in `tools/mock-hyprland`.
 
 Use `just lint` to check the repository and `just format` to apply safe fixes and formatting.
-The root `ruff.toml` and `ty.toml` define the shared rules. The lint recipe runs ty in each package's environment.
+The root `pyproject.toml` declares Ruff and ty for the workspace. The root `ruff.toml` and `ty.toml` define their rules.
 The model, daemon, and GUI packages each declare Import Linter contracts in their own `pyproject.toml`.
 The contracts enforce the Python module layout and dependency direction during `just lint`.

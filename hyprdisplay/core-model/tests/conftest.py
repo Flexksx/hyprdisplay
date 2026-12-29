@@ -7,10 +7,12 @@ from core_model.display import (
     DisplayDimensionSize,
     DisplayKey,
     DisplayMode,
+    DisplayModes,
     DisplayScale,
     DisplaySettings,
     Position,
     RefreshRate,
+    Resolution,
     Rotation,
 )
 
@@ -18,11 +20,13 @@ from core_model.display import (
 @pytest.fixture
 def make_display() -> Callable[[str], Display]:
     def make(serial: str) -> Display:
-        mode = DisplayMode(DisplayDimensionSize(1920), DisplayDimensionSize(1080), RefreshRate(60))
+        mode = DisplayMode(
+            Resolution(DisplayDimensionSize(1920), DisplayDimensionSize(1080)), RefreshRate(60)
+        )
         return Display(
             key=DisplayKey("Acme", "Panel", serial),
             settings=DisplaySettings(mode, Position(0, 0), DisplayScale(1), Rotation.NORMAL),
-            available_modes=(mode,),
+            available_modes=DisplayModes((mode,)),
             connector=serial,
         )
 

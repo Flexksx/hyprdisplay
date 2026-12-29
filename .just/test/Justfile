@@ -7,18 +7,18 @@ default:
 all: core daemon gui mock repo
 
 core *FLAGS:
-    uv run --directory hyprdisplay/core-model pytest {{FLAGS}}
+    uv run --package hyprdisplay-core-model --directory hyprdisplay/core-model pytest {{FLAGS}}
 
 daemon *FLAGS:
-    uv run --directory hyprdisplay/daemon pytest {{FLAGS}}
+    uv run --package daemon --directory hyprdisplay/daemon pytest {{FLAGS}}
 
 gui *FLAGS:
     just gui-blueprints
-    uv run --directory hyprdisplay/gui pytest {{FLAGS}}
+    uv run --package gui --directory hyprdisplay/gui pytest {{FLAGS}}
 
 mock *FLAGS:
-    uv run --directory tools/mock-hyprland pytest {{FLAGS}}
+    uv run --package mock --directory tools/mock-hyprland pytest {{FLAGS}}
 
 repo *FLAGS:
-    uv sync --project hyprdisplay/daemon
-    uv run --project tools/mock-hyprland pytest tests {{FLAGS}}
+    uv sync --inexact --package daemon --package mock
+    uv run --package mock pytest tests {{FLAGS}}

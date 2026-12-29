@@ -2,14 +2,10 @@
 lint: gui-blueprints
     rumdl check .
     alejandra --check .
-    uv run --project hyprdisplay/core-model ruff check .
-    uv run --project hyprdisplay/core-model ruff format --check .
-    cd hyprdisplay/core-model && uv run ty check --config-file ../../ty.toml src tests
+    uv run ruff check .
+    uv run ruff format --check .
+    uv run --all-packages ty check --config-file ty.toml hyprdisplay/*/src hyprdisplay/*/tests tools/mock-hyprland/src tests
     just test core tests/test_dependencies.py
-    cd hyprdisplay/daemon && uv run ty check --config-file ../../ty.toml src tests
-    cd hyprdisplay/gui && uv run ty check --config-file ../../ty.toml src tests
-    cd tools/mock-hyprland && uv run ty check --config-file ../../ty.toml src
-    uv run --project tools/mock-hyprland ty check --config-file ty.toml --python tools/mock-hyprland/.venv tests
-    cd hyprdisplay/core-model && uv run lint-imports
-    cd hyprdisplay/daemon && uv run lint-imports
-    cd hyprdisplay/gui && uv run lint-imports
+    uv run --package hyprdisplay-core-model --directory hyprdisplay/core-model lint-imports
+    uv run --package daemon --directory hyprdisplay/daemon lint-imports
+    uv run --package gui --directory hyprdisplay/gui lint-imports

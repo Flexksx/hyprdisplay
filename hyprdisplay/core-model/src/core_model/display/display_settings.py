@@ -2,8 +2,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from math import isfinite
 
-from core_model.display.refresh_rate import RefreshRate
-from core_model.display.resolution import DisplayDimensionSize, Resolution
+from core_model.display.display_mode import DisplayMode, Resolution
 
 
 class Rotation(IntEnum):
@@ -23,17 +22,6 @@ class DisplayScale:
 
 
 @dataclass(frozen=True, slots=True)
-class DisplayMode:
-    width: DisplayDimensionSize
-    height: DisplayDimensionSize
-    refresh_rate: RefreshRate
-
-    @property
-    def resolution(self) -> Resolution:
-        return Resolution(self.width, self.height)
-
-
-@dataclass(frozen=True, slots=True)
 class Position:
     x: int
     y: int
@@ -47,8 +35,9 @@ class DisplaySettings:
     rotation: Rotation
     enabled: bool = field(default=True, kw_only=True)
 
-    @property
-    def right_edge(self) -> float:
-        sideways = self.rotation in (Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_270)
-        width = self.mode.height if sideways else self.mode.width
-        return self.position.x + width.value / self.scale.value
+
+def right_edge(settings: DisplaySettings) -> float:
+    sideways = settings.rotation in (Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_270)
+    resolution: Resolution = settings.mode.resolution
+    width = resolution.height if sideways else resolution.width
+    return settings.position.x + width.value / settings.scale.value

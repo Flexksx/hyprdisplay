@@ -21,7 +21,7 @@ from dbus_fast.constants import MessageFlag, MessageType, PropertyAccess
 from dbus_fast.errors import InvalidAddressError
 from dbus_fast.service import ServiceInterface, dbus_method, dbus_property, dbus_signal
 
-from core_model.display import DisplaySet
+from core_model.display import DisplaySet, display_set_from_displays
 from core_model.layout import CustomLayoutKey, DefaultLayoutKey, LayoutKey
 from daemon.layouts import service as layouts
 from daemon.settings import Settings
@@ -84,7 +84,7 @@ class Profiles:
     active: CustomLayoutKey | None
 
 
-EMPTY_PROFILES = Profiles(DisplaySet(()), (), None)
+EMPTY_PROFILES = Profiles(DisplaySet(frozenset()), (), None)
 
 
 class ProfileMenu(ServiceInterface):
@@ -147,7 +147,7 @@ class ProfileMenu(ServiceInterface):
                 "label": Variant(
                     "s", "Apply default layout" if default else key.name.replace("_", "__")
                 ),
-                "enabled": Variant("b", bool(self.profiles.displays.keys)),
+                "enabled": Variant("b", bool(self.profiles.displays)),
                 "toggle-type": Variant("s", "radio"),
                 "toggle-state": Variant("i", int(key == (active or DefaultLayoutKey.KEY))),
             }
@@ -201,7 +201,7 @@ class ProfileMenu(ServiceInterface):
         key = self.items.get(item)
         if key is None:
             return item == ROOT
-        if event == "clicked" and self.profiles.displays.keys:
+        if event == "clicked" and self.profiles.displays:
             try:
                 await asyncio.to_thread(self.activate, key, self.profiles.displays)
             except (OSError, ValueError, CalledProcessError, RuntimeError) as error:
@@ -227,7 +227,7 @@ def run(settings: Settings, session: layouts.ProfileSession, lock: threading.RLo
             displays, names, active = layouts.state(
                 session=session, hyprctl=settings.hyprctl, layout_path=settings.layout_path
             )
-            return Profiles(DisplaySet.from_displays(displays), names, active)
+            return Profiles(display_set_from_displays(displays), names, active)
 
     def activate(key: LayoutKey, displays: DisplaySet) -> None:
         with lock:

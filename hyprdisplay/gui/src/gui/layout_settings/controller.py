@@ -25,8 +25,7 @@ class LayoutSettingsController:
         return profiles
 
     def activate(self, name: str | None) -> None:
-        keys = [draft.display["key"] for draft in self.model.drafts]
-        self.request("activate", name=name, keys=keys)
+        self.request("activate", name=name, keys=self._display_keys())
 
     def apply(self) -> None:
         displays = self.model.requested_displays()
@@ -36,11 +35,14 @@ class LayoutSettingsController:
             self.request("apply_named", name=self.editing, displays=displays)
 
     def load(self, name: str) -> None:
-        self.model.load(self.request("load", name=name))
+        self.model.load(self.request("load", name=name, keys=self._display_keys()))
 
     def save(self, name: str) -> list[str]:
         self.request("save", name=name, displays=self.model.requested_displays())
         return list(self.request("state")["layouts"])
 
     def delete(self, name: str) -> list[str]:
-        return list(self.request("delete", name=name))
+        return list(self.request("delete", name=name, keys=self._display_keys()))
+
+    def _display_keys(self) -> list[object]:
+        return [draft.display["key"] for draft in self.model.drafts]

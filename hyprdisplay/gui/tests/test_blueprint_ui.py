@@ -55,6 +55,33 @@ def _monitor(connector: str) -> dict[str, object]:
     }
 
 
+def test_mode_dropdown_keeps_an_unadvertised_current_mode_unselected(
+    gtk_app: Gtk.Application,
+) -> None:
+    advertised = MODE | {"refresh_rate": {"hertz": 120}}
+    monitor = _monitor("DP-1") | {"available_modes": [advertised]}
+    model = LayoutModel()
+
+    def request(_action: str, **_values: object) -> object:
+        return {"displays": [monitor], "layouts": [], "active_profile": None}
+
+    window = Window(
+        gtk_app,
+        OutputsCanvasController(model),
+        OutputSettingsController(model),
+        LayoutSettingsController(model, request),
+    )
+    try:
+        window.present()
+
+        assert window.output_view.mode.get_selected() == 1
+        assert model.requested_displays()[0]["mode"] == MODE
+        window.output_view.mode.set_selected(0)
+        assert model.requested_displays()[0]["mode"] == advertised
+    finally:
+        window.destroy()
+
+
 @pytest.mark.parametrize(
     ("active", "heading", "button_label", "action", "target"),
     [

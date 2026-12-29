@@ -53,8 +53,8 @@ class LayoutCanvas(Gtk.DrawingArea):
             return [], 1
         sizes = []
         for draft in drafts:
-            display, change = draft.display, draft.change
-            mode = display["available_modes"][change.mode]
+            change = draft.change
+            mode = draft.mode
             w, h = mode["width"]["value"], mode["height"]["value"]
             if change.rotation in (90, 270):
                 w, h = h, w

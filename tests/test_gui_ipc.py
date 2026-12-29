@@ -31,7 +31,7 @@ def test_profiles_switch_without_replacing_the_default_and_reset_on_reconnect_or
             "key": display["key"],
             "x": display["settings"]["position"]["x"],
             "y": 0,
-            "mode": display["available_modes"][-1],
+            "mode": display["available_modes"][0],
             "enabled": display["connector"] == "DP-1",
             "scale": {"value": 1.0},
             "rotation": 0,
@@ -99,12 +99,13 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
     state = request(system, "state")["result"]
     assert state["displays"][0]["connector"] == "DP-1"
     display = state["displays"][0]
+    assert [mode["width"]["value"] for mode in display["available_modes"]] == [2560, 1920]
     first = [
         {
             "key": display["key"],
             "x": 120,
             "y": -50,
-            "mode": display["available_modes"][0],
+            "mode": display["available_modes"][1],
             "enabled": True,
             "scale": {"value": 1.0},
             "rotation": 0,
@@ -115,7 +116,7 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
             "key": display["key"],
             "x": 500,
             "y": 0,
-            "mode": display["available_modes"][1],
+            "mode": display["available_modes"][0],
             "enabled": True,
             "scale": {"value": 1.0},
             "rotation": 0,
@@ -168,7 +169,15 @@ def test_named_layouts_and_mode_changes(display_system: DisplaySystem) -> None:
 def test_current_refresh_rate_matches_rounded_mode(mock_system: DisplaySystem) -> None:
     system = mock_system
     display = monitor("DP-1", "one").model_copy(
-        update={"refresh_rate": 143.912, "available_modes": ["1920x1080@143.91Hz"]}
+        update={
+            "refresh_rate": 143.912,
+            "available_modes": [
+                "1920x1080@60Hz",
+                "2560x1440@60Hz",
+                "1920x1080@143.91Hz",
+                "2560x1440@144Hz",
+            ],
+        }
     )
     system.connect(display)
     try:
@@ -177,6 +186,10 @@ def test_current_refresh_rate_matches_rounded_mode(mock_system: DisplaySystem) -
         state = request(system, "state")["result"]["displays"][0]
         assert state["settings"]["mode"] in state["available_modes"]
         assert state["settings"]["mode"]["refresh_rate"]["hertz"] == 143.91
+        assert [
+            (mode["width"]["value"], mode["refresh_rate"]["hertz"])
+            for mode in state["available_modes"]
+        ] == [(2560, 144), (2560, 60), (1920, 143.91), (1920, 60)]
     finally:
         system.stop_daemon()
 

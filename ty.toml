@@ -1,3 +1,6 @@
+[environment]
+extra-paths = ["hyprdisplay/core-model/src"]
+
 [terminal]
 error-on-warning = true
 

@@ -6,14 +6,18 @@ from types import MappingProxyType
 from core_model.display import (
     Display,
     DisplayKey,
-    DisplayNotFound,
     DisplayScale,
     DisplaySet,
     DisplaySettings,
     DisplaySetup,
+    NoDisplayModes,
     Position,
     Rotation,
     UnsupportedDisplayMode,
+    best_mode,
+    configure_display,
+    right_edge,
+    supports_mode,
 )
 from core_model.layout.key import LayoutKey
 
@@ -29,74 +33,107 @@ type LayoutResolution = DisplaySetup | ConnectedDisplaysChanged | UnsupportedDis
 @dataclass(frozen=True, slots=True, init=False)
 class Layout[Key: LayoutKey]:
     key: Key
-    displays: Mapping[DisplayKey, DisplaySettings]
+    settings_by_display: Mapping[DisplayKey, DisplaySettings]
 
-    def __init__(self, key: Key, displays: Iterable[tuple[DisplayKey, DisplaySettings]]) -> None:
+    __hash__ = None
+
+    def __init__(
+        self, key: Key, settings_by_display: Iterable[tuple[DisplayKey, DisplaySettings]]
+    ) -> None:
         by_key: dict[DisplayKey, DisplaySettings] = {}
-        for key_for_display, settings in displays:
+        for key_for_display, settings in settings_by_display:
             if key_for_display in by_key:
                 raise ValueError("Layout has duplicate display keys")
             by_key[key_for_display] = settings
         object.__setattr__(self, "key", key)
-        object.__setattr__(self, "displays", MappingProxyType(by_key))
+        object.__setattr__(self, "settings_by_display", MappingProxyType(by_key))
 
     @property
     def display_set(self) -> DisplaySet:
-        return DisplaySet(self.displays)
+        return DisplaySet(frozenset(self.settings_by_display))
 
-    @staticmethod
-    def capture[CapturedKey: LayoutKey](
-        key: CapturedKey, current: Iterable[Display]
-    ) -> Layout[CapturedKey]:
-        return Layout(key, ((display.key, display.settings) for display in current))
 
-    def configure(self, settings: Mapping[DisplayKey, DisplaySettings]) -> Layout[Key]:
-        return Layout(self.key, {**self.displays, **settings}.items())
+def capture_layout[Key: LayoutKey](key: Key, current: Iterable[Display]) -> Layout[Key]:
+    return Layout(key, ((display.key, display.settings) for display in current))
 
-    def reposition(self, key: DisplayKey, position: Position) -> Layout[Key]:
-        return self.configure({key: replace(self.displays[key], position=position)})
 
-    def place_new_display(self, display: Display) -> Layout[Key]:
-        x = max(
-            (settings.right_edge for key, settings in self.displays.items() if key != display.key),
-            default=0,
-        )
-        settings = replace(
-            display.settings,
-            mode=display.preferred_mode,
-            position=Position(ceil(x), 0),
-            scale=DisplayScale(1),
-            rotation=Rotation.NORMAL,
-        )
-        return self.configure({display.key: settings})
+def _with_display_settings[Key: LayoutKey](
+    layout: Layout[Key], key: DisplayKey, settings: DisplaySettings
+) -> Layout[Key]:
+    return Layout(layout.key, {**layout.settings_by_display, key: settings}.items())
 
-    def resolve(self, setup: DisplaySetup) -> LayoutResolution:
-        if setup.display_set != self.display_set:
-            return ConnectedDisplaysChanged()
-        configured = setup.with_settings(self.displays)
-        return ConnectedDisplaysChanged() if isinstance(configured, DisplayNotFound) else configured
 
-    def configured_displays(self, setup: DisplaySetup) -> tuple[Display, ...]:
-        resolved = self.resolve(setup)
-        match resolved:
-            case ConnectedDisplaysChanged():
-                raise ValueError("Connected displays have changed; refresh and try again")
-            case UnsupportedDisplayMode(connector):
-                raise ValueError(f"Invalid mode for {connector}")
-        return resolved.displays
+def reposition_display[Key: LayoutKey](
+    layout: Layout[Key], key: DisplayKey, position: Position
+) -> Layout[Key]:
+    return _with_display_settings(
+        layout, key, replace(layout.settings_by_display[key], position=position)
+    )
 
-    def remember_disabled_settings(self, current: Iterable[Display]) -> tuple[Display, ...]:
-        return tuple(self._remember_disabled_display(display) for display in current)
 
-    def _remember_disabled_display(self, display: Display) -> Display:
-        if display.settings.enabled:
-            return display
-        settings = self.displays.get(display.key)
-        if settings is None or settings.enabled:
-            return display
-        if not display.supports_mode(settings.mode):
-            settings = replace(settings, mode=display.settings.mode)
-        return replace(display, settings=settings)
+def place_new_display[Key: LayoutKey](
+    layout: Layout[Key], display: Display
+) -> Layout[Key] | NoDisplayModes:
+    modes = display.available_modes
+    if isinstance(modes, NoDisplayModes):
+        return modes
+    x = max(
+        (
+            right_edge(settings)
+            for key, settings in layout.settings_by_display.items()
+            if key != display.key
+        ),
+        default=0,
+    )
+    settings = replace(
+        display.settings,
+        mode=best_mode(modes),
+        position=Position(ceil(x), 0),
+        scale=DisplayScale(1),
+        rotation=Rotation.NORMAL,
+    )
+    return _with_display_settings(layout, display.key, settings)
+
+
+def resolve_layout[Key: LayoutKey](layout: Layout[Key], setup: DisplaySetup) -> LayoutResolution:
+    if setup.display_set != layout.display_set:
+        return ConnectedDisplaysChanged()
+    configured_by_key: dict[DisplayKey, Display] = {}
+    for key, settings in layout.settings_by_display.items():
+        configured: Display | UnsupportedDisplayMode = configure_display(setup[key], settings)
+        if isinstance(configured, UnsupportedDisplayMode):
+            return configured
+        configured_by_key[key] = configured
+    return DisplaySetup(configured_by_key[key] for key in setup)
+
+
+def configured_displays[Key: LayoutKey](
+    layout: Layout[Key], setup: DisplaySetup
+) -> tuple[Display, ...]:
+    resolved = resolve_layout(layout, setup)
+    match resolved:
+        case ConnectedDisplaysChanged():
+            raise ValueError("Connected displays have changed; refresh and try again")
+        case UnsupportedDisplayMode(connector):
+            raise ValueError(f"Invalid mode for {connector}")
+    return tuple(resolved.values())
+
+
+def remember_disabled_settings[Key: LayoutKey](
+    layout: Layout[Key], current: Iterable[Display]
+) -> tuple[Display, ...]:
+    return tuple(_remember_disabled_display(layout, display) for display in current)
+
+
+def _remember_disabled_display[Key: LayoutKey](layout: Layout[Key], display: Display) -> Display:
+    if display.settings.enabled:
+        return display
+    settings = layout.settings_by_display.get(display.key)
+    if settings is None or settings.enabled:
+        return display
+    if not supports_mode(display, settings.mode):
+        settings = replace(settings, mode=display.settings.mode)
+    return replace(display, settings=settings)
 
 
 def replace_layout[Key: LayoutKey](

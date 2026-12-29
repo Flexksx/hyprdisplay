@@ -1,5 +1,16 @@
 from core_model.layout.key import CustomLayoutKey, DefaultLayoutKey, LayoutKey
-from core_model.layout.layout import ConnectedDisplaysChanged, Layout, replace_layout
+from core_model.layout.layout import (
+    ConnectedDisplaysChanged,
+    Layout,
+    LayoutResolution,
+    capture_layout,
+    configured_displays,
+    place_new_display,
+    remember_disabled_settings,
+    replace_layout,
+    reposition_display,
+    resolve_layout,
+)
 from core_model.layout.matcher import find_layout, layout_names
 from core_model.layout.setup_policy import (
     ApplySettings,
@@ -8,7 +19,9 @@ from core_model.layout.setup_policy import (
     DisplaySetupChange,
     KeepCurrentSetup,
     NoConnectedDisplays,
+    SaveInitialDefault,
     SetupChangeRejection,
+    StartupDecision,
     decide_layout_after_setup_change,
     layout_at_startup,
     layout_state,
@@ -26,13 +39,22 @@ __all__ = [
     "KeepCurrentSetup",
     "Layout",
     "LayoutKey",
+    "LayoutResolution",
     "NoConnectedDisplays",
+    "SaveInitialDefault",
     "SetupChangeRejection",
+    "StartupDecision",
+    "capture_layout",
+    "configured_displays",
     "decide_layout_after_setup_change",
     "find_layout",
     "layout_at_startup",
     "layout_names",
     "layout_state",
+    "place_new_display",
+    "remember_disabled_settings",
     "replace_layout",
+    "reposition_display",
     "repositioned_layout",
+    "resolve_layout",
 ]

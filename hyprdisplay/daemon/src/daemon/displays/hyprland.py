@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import subprocess
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -11,12 +12,16 @@ from core_model.display import (
     DisplayDimensionSize,
     DisplayKey,
     DisplayMode,
+    DisplayModes,
     DisplayScale,
     DisplaySettings,
     DisplaySetup,
+    NoDisplayModes,
     Position,
     RefreshRate,
+    Resolution,
     Rotation,
+    find_display_by_connector,
 )
 
 
@@ -37,48 +42,27 @@ class HyprlandMonitor(BaseModel):
     transform: Literal[0, 1, 2, 3]
     disabled: bool = False
 
-    @staticmethod
-    def to_domain(monitor: HyprlandMonitor) -> Display:
-        modes = tuple(parse_mode(mode) for mode in monitor.available_modes)
-        invalid_size = monitor.width <= 0 or monitor.height <= 0
-        missing_mode = monitor.refresh_rate <= 0 or invalid_size
-        if monitor.disabled and missing_mode:
-            if not modes:
-                raise ValueError(f"Disabled monitor has no available modes: {monitor.name}")
-            current = modes[0]
-        else:
-            current = DisplayMode(
-                width=DisplayDimensionSize(monitor.width),
-                height=DisplayDimensionSize(monitor.height),
-                refresh_rate=RefreshRate(monitor.refresh_rate),
-            )
-        current = next(
-            (
-                mode
-                for mode in modes
-                if mode.resolution == current.resolution
-                and f"{mode.refresh_rate.hertz:.2f}" == f"{current.refresh_rate.hertz:.2f}"
-            ),
-            current,
-        )
-        if current not in modes:
-            modes = (*modes, current)
+    def to_domain(self) -> Display:
+        advertised = tuple(map(parse_mode, self.available_modes))
         return Display(
-            connector=monitor.name,
-            available_modes=modes,
-            key=DisplayKey(make=monitor.make, model=monitor.model, serial=monitor.serial),
+            connector=self.name,
+            available_modes=DisplayModes((advertised[0], *advertised[1:]))
+            if advertised
+            else NoDisplayModes(),
+            key=DisplayKey(make=self.make, model=self.model, serial=self.serial),
             settings=DisplaySettings(
-                mode=current,
-                position=Position(x=monitor.x, y=monitor.y),
-                scale=DisplayScale(monitor.scale if monitor.scale > 0 else 1),
-                rotation=ROTATIONS[monitor.transform],
-                enabled=not monitor.disabled,
+                mode=_current_mode(self, advertised),
+                position=Position(x=self.x, y=self.y),
+                scale=DEFAULT_SCALE if self.scale == 0 else DisplayScale(self.scale),
+                rotation=ROTATIONS[self.transform],
+                enabled=not self.disabled,
             ),
         )
 
 
 ROTATIONS = (Rotation.NORMAL, Rotation.CLOCKWISE_270, Rotation.CLOCKWISE_180, Rotation.CLOCKWISE_90)
 LOGGER = logging.getLogger(__name__)
+DEFAULT_SCALE = DisplayScale(1)
 
 
 def read_display_setup(executable: str) -> DisplaySetup:
@@ -93,22 +77,95 @@ def parse_mode(value: str) -> DisplayMode:
     match = re.fullmatch(r"(\d+)x(\d+)@([\d.]+)Hz", value)
     if match is None:
         raise ValueError(f"Invalid display mode: {value}")
-    return DisplayMode(
-        DisplayDimensionSize(int(match[1])),
-        DisplayDimensionSize(int(match[2])),
-        RefreshRate(float(match[3])),
+    return _display_mode(int(match[1]), int(match[2]), float(match[3]))
+
+
+def _current_mode(monitor: HyprlandMonitor, advertised: tuple[DisplayMode, ...]) -> DisplayMode:
+    if monitor.disabled and 0 in (monitor.width, monitor.height, monitor.refresh_rate):
+        if not advertised:
+            raise ValueError(f"Disabled monitor has no available modes: {monitor.name}")
+        return advertised[0]
+
+    reported = _display_mode(monitor.width, monitor.height, monitor.refresh_rate)
+    hertz = reported.refresh_rate.hertz
+    rounded = f"{hertz:.2f}"
+    return min(
+        (
+            mode
+            for mode in advertised
+            if mode.resolution == reported.resolution
+            and f"{mode.refresh_rate.hertz:.2f}" == rounded
+        ),
+        key=lambda mode: abs(mode.refresh_rate.hertz - hertz),
+        default=reported,
     )
 
 
-def apply_event_layout(displays: tuple[Display, ...], *, executable: str) -> None:
+def _display_mode(width: int, height: int, hertz: float) -> DisplayMode:
+    return DisplayMode(
+        Resolution(DisplayDimensionSize(width), DisplayDimensionSize(height)), RefreshRate(hertz)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MonitorAdded:
+    connector: str
+
+
+@dataclass(frozen=True, slots=True)
+class MonitorRemoved:
+    connector: str
+
+
+@dataclass(frozen=True, slots=True)
+class MalformedMonitorEvent:
+    name: str
+
+
+type MonitorEvent = MonitorAdded | MonitorRemoved
+
+
+def parse_monitor_event(line: str) -> MonitorEvent | MalformedMonitorEvent | None:
+    name, separator, connector = line.rstrip("\n").partition(">>")
+    if name not in ("monitoradded", "monitorremoved"):
+        return None
+    if not separator or not connector.strip():
+        return MalformedMonitorEvent(name)
+    if name == "monitoradded":
+        return MonitorAdded(connector)
+    return MonitorRemoved(connector)
+
+
+@dataclass(frozen=True, slots=True)
+class MonitorRulesAcknowledged:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class TopologyChangedDuringApply:
+    pass
+
+
+class MonitorRuleRejectedError(RuntimeError):
+    pass
+
+
+def apply_event_layout(
+    displays: tuple[Display, ...], *, executable: str
+) -> MonitorRulesAcknowledged | TopologyChangedDuringApply:
     try:
         apply_displays(displays, executable=executable)
-    except subprocess.CalledProcessError, RuntimeError:
-        before = {display.connector for display in displays}
-        after = {display.connector for display in read_display_setup(executable).displays}
+    except subprocess.CalledProcessError, MonitorRuleRejectedError:
+        before: set[tuple[DisplayKey, str]] = {
+            (display.key, display.connector) for display in displays
+        }
+        after: set[tuple[DisplayKey, str]] = {
+            (display.key, display.connector) for display in read_display_setup(executable).values()
+        }
         if before == after:
             raise
-        LOGGER.info("Monitors changed while applying a layout; processing the next event")
+        return TopologyChangedDuringApply()
+    return MonitorRulesAcknowledged()
 
 
 def apply_displays(displays: tuple[Display, ...], *, executable: str) -> None:
@@ -144,7 +201,7 @@ def apply_displays(displays: tuple[Display, ...], *, executable: str) -> None:
             "Hyprland response for %s: %r, stderr=%r", display.connector, response, result.stderr
         )
         if response != "ok":
-            raise RuntimeError(f"Hyprland rejected {display.connector}: {response}")
+            raise MonitorRuleRejectedError(f"Hyprland rejected {display.connector}: {response}")
     if displays:
         _log_applied_state(displays, executable=executable)
 
@@ -159,12 +216,12 @@ def _log_applied_state(displays: tuple[Display, ...], *, executable: str) -> Non
     LOGGER.info(
         "Hyprland readback: %s",
         ", ".join(
-            f"{display.connector}={_enabled_state(display.settings)}" for display in setup.displays
+            f"{display.connector}={_enabled_state(display.settings)}" for display in setup.values()
         )
         or "no monitors",
     )
     for display in displays:
-        observed = setup.find_connector(display.connector)
+        observed = find_display_by_connector(setup, display.connector)
         if observed is None or observed.key != display.key:
             LOGGER.warning("%s: display missing from immediate readback", display.connector)
             continue
@@ -221,7 +278,8 @@ def _keyword_monitor_arguments(display: Display) -> tuple[str, ...]:
 
 
 def _mode_argument(mode: DisplayMode) -> str:
-    return f"{mode.width.value}x{mode.height.value}@{mode.refresh_rate.hertz}"
+    resolution: Resolution = mode.resolution
+    return f"{resolution.width.value}x{resolution.height.value}@{mode.refresh_rate.hertz}"
 
 
 def _position_argument(position: Position) -> str:

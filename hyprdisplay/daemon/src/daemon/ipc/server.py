@@ -5,7 +5,7 @@ from typing import assert_never
 from core_model.display import DisplaySet, UnsupportedDisplayMode
 from core_model.layout import ConnectedDisplaysChanged, CustomLayoutKey, DefaultLayoutKey, Layout
 from daemon.ipc.messages import (
-    REQUEST,
+    Acknowledgement,
     ActivateRequest,
     ApplyNamedRequest,
     ApplyRequest,
@@ -13,58 +13,78 @@ from daemon.ipc.messages import (
     DisplayPreview,
     DisplayState,
     Failure,
+    FailureCode,
+    LayoutNamesReply,
     LayoutState,
     LoadRequest,
+    PreviewReply,
+    Request,
     Response,
     SaveRequest,
+    StateReply,
     StateRequest,
-    Success,
 )
 from daemon.layouts import service as layouts
 from daemon.layouts.service import (
     ActiveProfileChanged,
     ApplyLayoutOutcome,
+    CannotDeleteActiveProfile,
     LayoutApplied,
+    NamedLayoutNotFound,
     ProfileSession,
 )
 
 LOGGER = logging.getLogger(__name__)
 
 
-def dispatch(data: bytes, *, session: ProfileSession, hyprctl: str, layout_path: Path) -> Response:
-    request = REQUEST.validate_json(data)
+def dispatch(
+    request: Request, *, session: ProfileSession, hyprctl: str, layout_path: Path
+) -> Response:
     match request:
         case StateRequest():
             displays, names, active = layouts.state(
                 session=session, hyprctl=hyprctl, layout_path=layout_path
             )
-            state = LayoutState(
+            state: LayoutState = LayoutState(
                 displays=[DisplayState.from_display(d) for d in displays],
                 layouts=names,
                 active_profile=active.name if active is not None else None,
             )
-            return Success(result=state)
-        case LoadRequest(name=name):
-            displays = layouts.load_named(
-                CustomLayoutKey(name), hyprctl=hyprctl, layout_path=layout_path
+            return StateReply(result=state)
+        case LoadRequest(name=name, keys=keys):
+            loaded: layouts.LoadNamedOutcome = layouts.load_named(
+                CustomLayoutKey(name),
+                expected_displays=None if keys is None else DisplaySet(frozenset(keys)),
+                hyprctl=hyprctl,
+                layout_path=layout_path,
             )
-            return Success(result=[DisplayPreview.from_display(display) for display in displays])
+            if isinstance(loaded, tuple):
+                return PreviewReply(
+                    result=[DisplayPreview.from_display(display) for display in loaded]
+                )
+            return _layout_rejection(loaded)
         case ActivateRequest(name=name, keys=keys):
             key = DefaultLayoutKey.KEY if name is None else CustomLayoutKey(name)
             layouts.activate(
                 key,
-                display_set=DisplaySet(keys),
+                display_set=DisplaySet(frozenset(keys)),
                 session=session,
                 hyprctl=hyprctl,
                 layout_path=layout_path,
             )
-            return Success()
-        case DeleteRequest(name=name):
-            names = layouts.delete_named(
-                CustomLayoutKey(name), session=session, hyprctl=hyprctl, layout_path=layout_path
+            return Acknowledgement()
+        case DeleteRequest(name=name, keys=keys):
+            deleted: layouts.DeleteNamedOutcome = layouts.delete_named(
+                CustomLayoutKey(name),
+                expected_displays=None if keys is None else DisplaySet(frozenset(keys)),
+                session=session,
+                hyprctl=hyprctl,
+                layout_path=layout_path,
             )
-            logging.info("Deleted layout: %s", name)
-            return Success(result=names)
+            if isinstance(deleted, tuple):
+                LOGGER.info("Deleted layout: %s", name)
+                return LayoutNamesReply(result=deleted)
+            return _layout_rejection(deleted)
         case ApplyRequest(displays=displays):
             LOGGER.info("Requested edits to Default for %s monitors", len(displays))
             layout = Layout(
@@ -89,22 +109,46 @@ def dispatch(data: bytes, *, session: ProfileSession, hyprctl: str, layout_path:
             layout = Layout(named, (display.to_layout_entry() for display in displays))
             layouts.save_named(layout, hyprctl=hyprctl, layout_path=layout_path)
             logging.info("Saved layout: %s", named.name)
-            return Success()
+            return Acknowledgement()
     assert_never(request)
 
 
-def _apply_response(outcome: ApplyLayoutOutcome, name: str) -> Response:
+def _apply_response(outcome: ApplyLayoutOutcome, name: str) -> Acknowledgement | Failure:
+    if isinstance(outcome, LayoutApplied):
+        LOGGER.info("Saved %r after Hyprland acknowledged the monitor rules", name)
+        return Acknowledgement()
+    failure: Failure = _layout_rejection(outcome)
+    LOGGER.warning("Did not apply %r: %s", name, failure.error)
+    return failure
+
+
+def _layout_rejection(
+    outcome: ConnectedDisplaysChanged
+    | UnsupportedDisplayMode
+    | ActiveProfileChanged
+    | NamedLayoutNotFound
+    | CannotDeleteActiveProfile,
+) -> Failure:
     match outcome:
-        case LayoutApplied():
-            LOGGER.info("Saved %r after Hyprland acknowledged the monitor rules", name)
-            return Success()
         case ConnectedDisplaysChanged():
-            error = "Connected displays have changed; refresh and try again"
+            return Failure(
+                code=FailureCode.CONNECTED_DISPLAYS_CHANGED,
+                error="Connected displays have changed; refresh and try again",
+            )
         case UnsupportedDisplayMode(connector):
-            error = f"Invalid mode for {connector}"
+            return Failure(code=FailureCode.UNSUPPORTED_MODE, error=f"Invalid mode for {connector}")
         case ActiveProfileChanged():
-            error = "The active profile has changed; refresh and try again"
-        case _:
-            assert_never(outcome)
-    LOGGER.warning("Did not apply %r: %s", name, error)
-    return Failure(error=error)
+            return Failure(
+                code=FailureCode.ACTIVE_PROFILE_CHANGED,
+                error="The active profile has changed; refresh and try again",
+            )
+        case NamedLayoutNotFound():
+            return Failure(
+                code=FailureCode.LAYOUT_NOT_FOUND, error="Unknown layout for connected displays"
+            )
+        case CannotDeleteActiveProfile():
+            return Failure(
+                code=FailureCode.ACTIVE_PROFILE_DELETION,
+                error="Switch away from the active profile before deleting it",
+            )
+    assert_never(outcome)

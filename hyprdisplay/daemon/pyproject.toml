@@ -17,8 +17,6 @@ dev = [
     "import-linter>=2.17",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.16",
-    "ty>=0.0.77",
 ]
 
 [build-system]
@@ -28,9 +26,6 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/daemon"]
 
-[tool.uv.sources]
-hyprdisplay-core-model = { path = "../core-model", editable = true }
-
 [tool.importlinter]
 root_packages = ["core_model", "daemon"]
 include_external_packages = true
@@ -39,7 +34,7 @@ include_external_packages = true
 name = "Daemon entry points depend on capability packages"
 type = "layers"
 containers = ["daemon"]
-layers = ["main", "ipc | hyprland_events | tray", "layouts", "displays", "settings"]
+layers = ["main", "ipc | hyprland_events | tray", "layouts", "displays", "display_payload | settings"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]

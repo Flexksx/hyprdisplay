@@ -7,6 +7,7 @@ from core_model.display import (
     Position,
     RefreshRate,
     UnsupportedDisplayMode,
+    disable_display,
 )
 from daemon.displays.service import (
     DisplayConfigured,
@@ -20,7 +21,7 @@ def test_get_display_finds_a_disabled_monitor_by_key(
     other_display: Display,
     record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    reconnected = replace(display.disable(), connector="DP-3")
+    reconnected = replace(disable_display(display), connector="DP-3")
 
     record_display_changes((other_display, reconnected))
 
@@ -54,7 +55,7 @@ def test_configure_display_can_disable_the_last_enabled_monitor(
     other_display: Display,
     record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
-    disabled = other_display.disable()
+    disabled = disable_display(other_display)
 
     applied = record_display_changes((display, disabled))
 
@@ -64,7 +65,7 @@ def test_configure_display_can_disable_the_last_enabled_monitor(
         hyprctl="hyprctl",
     )
 
-    assert applied == [(display.disable(),)]
+    assert applied == [(disable_display(display),)]
 
 
 def test_configure_display_rejects_an_unsupported_mode(

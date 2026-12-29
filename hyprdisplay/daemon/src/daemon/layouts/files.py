@@ -1,24 +1,18 @@
-from collections.abc import Mapping
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import TypeAdapter, field_serializer
+from pydantic import TypeAdapter
 
-from core_model.display import DisplayKey, DisplaySettings
+from core_model.display import DisplayKey
 from core_model.layout import CustomLayoutKey, DefaultLayoutKey, Layout, LayoutKey
+from daemon.display_payload import DisplaySettingsPayload, decode_settings, encode_settings
 
 
 @dataclass(frozen=True, slots=True)
 class _DisplayRecord:
     key: DisplayKey
-    settings: DisplaySettings
+    settings: DisplaySettingsPayload
     enabled: bool
-
-    @field_serializer("settings")
-    def serialize_settings(self, settings: DisplaySettings) -> Mapping[str, object]:
-        payload = asdict(settings)
-        del payload["enabled"]
-        return payload
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +23,7 @@ class _LayoutRecord:
         return Layout(
             key,
             (
-                (record.key, replace(record.settings, enabled=record.enabled))
+                (record.key, decode_settings(record.settings, enabled=record.enabled))
                 for record in self.displays
             ),
         )
@@ -38,8 +32,8 @@ class _LayoutRecord:
     def from_layout[Key: LayoutKey](cls, layout: Layout[Key]) -> _LayoutRecord:
         return cls(
             tuple(
-                _DisplayRecord(key, settings, settings.enabled)
-                for key, settings in layout.displays.items()
+                _DisplayRecord(key, encode_settings(settings), settings.enabled)
+                for key, settings in layout.settings_by_display.items()
             )
         )
 

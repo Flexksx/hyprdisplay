@@ -8,9 +8,9 @@ class OutputSettingsController:
     def __init__(self, model: LayoutModel) -> None:
         self.model = model
 
-    def select_mode(self, index: int, mode: int) -> None:
+    def select_mode(self, index: int, mode: int | None) -> None:
         draft = self.model.drafts[index]
-        if not 0 <= mode < len(draft.display["available_modes"]):
+        if mode is not None and not 0 <= mode < len(draft.display["available_modes"]):
             raise ValueError("Display mode is no longer available")
         draft.change.mode = mode
 

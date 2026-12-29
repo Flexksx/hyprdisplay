@@ -84,7 +84,7 @@ def test_controllers_share_draft_and_apply_loaded_layout() -> None:
     assert layout.refresh() == Profiles(["Desk"], None)
     layout.load("Desk")
     assert model.drafts[0].change.x == 300
-    assert [action for action, _ in calls] == ["state", "load"]
+    assert calls == [("state", {}), ("load", {"name": "Desk", "keys": [monitor["key"]]})]
     output.set_scale(0, 1.5)
     output.set_rotation(0, 90)
     canvas.move(0, 400, 20)
@@ -103,6 +103,18 @@ def test_refresh_clears_selection_when_displays_change() -> None:
     model.refresh({"displays": []})
     assert model.selected is None
     assert model.drafts == ()
+
+
+@pytest.mark.parametrize("advertised", [[], ["b"]])
+def test_refresh_keeps_current_mode_outside_the_advertised_choices(advertised: list[str]) -> None:
+    model = LayoutModel()
+    monitor = display("DP-1", ["a"]) | {"available_modes": advertised}
+
+    model.refresh({"displays": [monitor]})
+
+    assert model.drafts[0].change.mode is None
+    assert model.requested_displays()[0]["mode"] == "a"
+    assert model.drafts[0].display["available_modes"] == advertised
 
 
 def test_failed_load_keeps_all_existing_drafts() -> None:

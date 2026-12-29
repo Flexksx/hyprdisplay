@@ -2,5 +2,5 @@
 format:
     rumdl check --fix .
     alejandra .
-    uv run --project hyprdisplay/core-model ruff check --fix-only .
-    uv run --project hyprdisplay/core-model ruff format .
+    uv run ruff check --fix-only .
+    uv run ruff format .

@@ -12,7 +12,7 @@ mock-hyprland = "mock_hyprland.main:main"
 mock-hyprland-hyprctl = "mock_hyprland.main:hyprctl"
 
 [dependency-groups]
-dev = ["pytest>=9.1", "ruff>=0.16", "ty>=0.0.77"]
+dev = ["pytest>=9.1"]
 
 [build-system]
 requires = ["hatchling"]

@@ -3,25 +3,40 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
-from core_model.display import Display, DisplaySet, DisplaySetup, Position, UnsupportedDisplayMode
+from core_model.display import (
+    Display,
+    DisplaySet,
+    DisplaySetup,
+    Position,
+    UnsupportedDisplayMode,
+    find_display_by_connector,
+)
 from core_model.layout import (
     ApplySettings,
     ConnectedDisplaysChanged,
     CustomLayoutKey,
     DefaultLayoutKey,
+    DisplayAdded,
+    DisplayRemoved,
     DisplaySetupChange,
     KeepCurrentSetup,
     Layout,
     LayoutKey,
     NoConnectedDisplays,
+    SaveInitialDefault,
     SetupChangeRejection,
+    StartupDecision,
+    capture_layout,
+    configured_displays,
     decide_layout_after_setup_change,
     find_layout,
     layout_at_startup,
     layout_names,
     layout_state,
+    remember_disabled_settings,
     replace_layout,
     repositioned_layout,
+    resolve_layout,
 )
 from daemon.displays import hyprland
 from daemon.layouts import files
@@ -58,41 +73,77 @@ def initialize(*, hyprctl: str, layout_path: Path) -> None:
     setup = hyprland.read_display_setup(hyprctl)
     logging.info(
         "Detected monitors: %s",
-        ", ".join(display.connector for display in setup.displays) or "none",
+        ", ".join(display.connector for display in setup.values()) or "none",
     )
-    defaults = files.read_default_layouts(layout_path) if setup.displays else []
-    match layout_at_startup(setup, defaults):
+    defaults = files.read_default_layouts(layout_path) if setup else []
+    decision: StartupDecision = layout_at_startup(setup, defaults)
+    match decision:
         case NoConnectedDisplays():
             return
-        case Layout() as layout:
+        case SaveInitialDefault(layout):
             files.write_default_layouts(layout_path, replace_layout(layout, defaults))
             logging.info("Saved current layout")
-        case tuple() as displays:
+        case ApplySettings(displays):
             hyprland.apply_displays(displays, executable=hyprctl)
             logging.info("Restored saved layout")
+        case UnsupportedDisplayMode(connector):
+            LOGGER.warning(
+                "Keeping current settings for startup: saved mode unavailable on %s", connector
+            )
+        case ConnectedDisplaysChanged():
+            LOGGER.warning("Keeping current settings for startup: connected displays changed")
+        case _:
+            assert_never(decision)
+
+
+@dataclass(frozen=True, slots=True)
+class SupersededMonitorEvent:
+    pass
+
+
+type MonitorEventOutcome = (
+    SupersededMonitorEvent
+    | KeepCurrentSetup
+    | SetupChangeRejection
+    | hyprland.MonitorRulesAcknowledged
+    | hyprland.TopologyChangedDuringApply
+)
 
 
 def handle_display_setup_change(
-    change: DisplaySetupChange,
+    event: hyprland.MonitorEvent,
     *,
     session: ProfileSession,
     hyprctl: str,
     layout_path: Path,
-) -> SetupChangeRejection | None:
-    setup = hyprland.read_display_setup(hyprctl)
+) -> MonitorEventOutcome:
+    setup: DisplaySetup = hyprland.read_display_setup(hyprctl)
+    display: Display | None = find_display_by_connector(setup, event.connector)
+    change: DisplaySetupChange
+    match event:
+        case hyprland.MonitorAdded():
+            if display is None:
+                return SupersededMonitorEvent()
+            LOGGER.info("Monitor connected: %s", event.connector)
+            change = DisplayAdded(display.key)
+        case hyprland.MonitorRemoved():
+            if display is not None:
+                return SupersededMonitorEvent()
+            LOGGER.info("Monitor disconnected: %s", event.connector)
+            change = DisplayRemoved()
+        case _:
+            assert_never(event)
+
     if session.profile_for(setup) is not None:
-        return None
+        return KeepCurrentSetup()
     session.named = None
     decision = decide_layout_after_setup_change(
         setup, files.read_default_layouts(layout_path), change
     )
     match decision:
         case ApplySettings(displays):
-            hyprland.apply_event_layout(displays, executable=hyprctl)
-            return None
-        case KeepCurrentSetup():
-            return None
-        case ConnectedDisplaysChanged() | UnsupportedDisplayMode():
+            return hyprland.apply_event_layout(displays, executable=hyprctl)
+        case KeepCurrentSetup() | ConnectedDisplaysChanged() | UnsupportedDisplayMode():
             return decision
     assert_never(decision)
 
@@ -107,7 +158,7 @@ def reposition(
     setup = hyprland.read_display_setup(hyprctl)
     defaults = files.read_default_layouts(layout_path)
     layout = repositioned_layout(setup, defaults, connector, position)
-    hyprland.apply_displays(layout.configured_displays(setup), executable=hyprctl)
+    hyprland.apply_displays(configured_displays(layout, setup), executable=hyprctl)
     files.write_default_layouts(layout_path, replace_layout(layout, defaults))
 
 
@@ -117,7 +168,7 @@ def state(
     setup = hyprland.read_display_setup(hyprctl)
     profile = session.profile_for(setup)
     displays = (
-        profile.remember_disabled_settings(setup.displays)
+        remember_disabled_settings(profile, setup.values())
         if profile is not None
         else layout_state(setup, files.read_default_layouts(layout_path))
     )
@@ -138,26 +189,28 @@ def activate(
     setup = hyprland.read_display_setup(hyprctl)
     if setup.display_set != display_set:
         raise ValueError("Connected displays have changed; refresh and try again")
-    if not setup.displays:
+    if not setup:
         raise ValueError("No monitors connected")
     defaults = files.read_default_layouts(layout_path)
     default = find_layout(DefaultLayoutKey.KEY, setup.display_set, defaults)
     if isinstance(key, DefaultLayoutKey):
         if default is None:
-            default = Layout.capture(key, setup.displays)
+            default = capture_layout(key, setup.values())
             files.write_default_layouts(layout_path, replace_layout(default, defaults))
             LOGGER.info("No saved Default; saved current monitor settings without changing them")
         else:
-            LOGGER.info("Activating Default on %s monitors", len(setup.displays))
-            hyprland.apply_displays(default.configured_displays(setup), executable=hyprctl)
+            LOGGER.info("Activating Default on %s monitors", len(setup))
+            hyprland.apply_displays(configured_displays(default, setup), executable=hyprctl)
         session.named = None
         return
 
     profile = _find_named(key, setup, layout_path)
-    configured = profile.configured_displays(setup)
+    if isinstance(profile, NamedLayoutNotFound):
+        raise ValueError("Unknown layout for connected displays")
+    configured = configured_displays(profile, setup)
     LOGGER.info("Activating named layout %r on %s monitors", key.name, len(configured))
     if default is None:
-        baseline = Layout.capture(DefaultLayoutKey.KEY, setup.displays)
+        baseline = capture_layout(DefaultLayoutKey.KEY, setup.values())
         files.write_default_layouts(layout_path, replace_layout(baseline, defaults))
     hyprland.apply_displays(configured, executable=hyprctl)
     session.named = profile
@@ -171,13 +224,15 @@ def apply(
     layout_path: Path,
 ) -> ApplyLayoutOutcome:
     setup = hyprland.read_display_setup(hyprctl)
-    configured = layout.resolve(setup)
+    configured = resolve_layout(layout, setup)
     if not isinstance(configured, DisplaySetup):
         return configured
+    if session.profile_for(setup) is not None:
+        return ActiveProfileChanged()
     defaults = files.read_default_layouts(layout_path)
-    hyprland.apply_displays(configured.displays, executable=hyprctl)
+    hyprland.apply_displays(tuple(configured.values()), executable=hyprctl)
     session.named = None
-    default = Layout.capture(DefaultLayoutKey.KEY, configured.displays)
+    default = capture_layout(DefaultLayoutKey.KEY, configured.values())
     files.write_default_layouts(layout_path, replace_layout(default, defaults))
     return LayoutApplied()
 
@@ -195,15 +250,15 @@ def apply_named(
     active = session.profile_for(setup)
     if active is None or active.key != layout.key:
         return ActiveProfileChanged()
-    configured = layout.resolve(setup)
+    configured = resolve_layout(layout, setup)
     if not isinstance(configured, DisplaySetup):
         return configured
     named_path = _named_layout_path(layout_path)
     named = files.read_named_layouts(named_path)
     if find_layout(layout.key, setup.display_set, named) is None:
         return ActiveProfileChanged()
-    hyprland.apply_displays(configured.displays, executable=hyprctl)
-    profile = Layout.capture(layout.key, configured.displays)
+    hyprland.apply_displays(tuple(configured.values()), executable=hyprctl)
+    profile = capture_layout(layout.key, configured.values())
     session.named = profile
     files.write_named_layouts(named_path, replace_layout(profile, named))
     return LayoutApplied()
@@ -216,8 +271,8 @@ def save_named(
     layout_path: Path,
 ) -> None:
     setup = hyprland.read_display_setup(hyprctl)
-    layout.configured_displays(setup)
-    if not layout.displays:
+    configured_displays(layout, setup)
+    if not layout.settings_by_display:
         raise ValueError("Connect a display before saving a named layout")
     named_path = _named_layout_path(layout_path)
     files.write_named_layouts(
@@ -225,44 +280,68 @@ def save_named(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class NamedLayoutNotFound:
+    key: CustomLayoutKey
+
+
+@dataclass(frozen=True, slots=True)
+class CannotDeleteActiveProfile:
+    key: CustomLayoutKey
+
+
+type LoadNamedOutcome = tuple[Display, ...] | SetupChangeRejection | NamedLayoutNotFound
+type DeleteNamedOutcome = (
+    tuple[str, ...] | ConnectedDisplaysChanged | NamedLayoutNotFound | CannotDeleteActiveProfile
+)
+
+
 def load_named(
     key: CustomLayoutKey,
     *,
+    expected_displays: DisplaySet | None = None,
     hyprctl: str,
     layout_path: Path,
-) -> tuple[Display, ...]:
-    setup = hyprland.read_display_setup(hyprctl)
-    return _find_named(key, setup, layout_path).configured_displays(setup)
+) -> LoadNamedOutcome:
+    setup: DisplaySetup = hyprland.read_display_setup(hyprctl)
+    if expected_displays is not None and setup.display_set != expected_displays:
+        return ConnectedDisplaysChanged()
+    layout = _find_named(key, setup, layout_path)
+    if isinstance(layout, NamedLayoutNotFound):
+        return layout
+    resolved = resolve_layout(layout, setup)
+    return tuple(resolved.values()) if isinstance(resolved, DisplaySetup) else resolved
 
 
 def _find_named(
     key: CustomLayoutKey, setup: DisplaySetup, layout_path: Path
-) -> Layout[CustomLayoutKey]:
+) -> Layout[CustomLayoutKey] | NamedLayoutNotFound:
     layout = find_layout(
         key, setup.display_set, files.read_named_layouts(_named_layout_path(layout_path))
     )
-    if layout is None:
-        raise ValueError("Unknown layout for connected displays")
-    return layout
+    return NamedLayoutNotFound(key) if layout is None else layout
 
 
 def delete_named(
     key: CustomLayoutKey,
     *,
+    expected_displays: DisplaySet | None = None,
     session: ProfileSession,
     hyprctl: str,
     layout_path: Path,
-) -> tuple[str, ...]:
-    setup = hyprland.read_display_setup(hyprctl)
+) -> DeleteNamedOutcome:
+    setup: DisplaySetup = hyprland.read_display_setup(hyprctl)
+    display_set: DisplaySet = setup.display_set
+    if expected_displays is not None and display_set != expected_displays:
+        return ConnectedDisplaysChanged()
     active = session.profile_for(setup)
     if active is not None and active.key == key:
-        raise ValueError("Switch away from the active profile before deleting it")
-    display_set = setup.display_set
-    named_path = _named_layout_path(layout_path)
+        return CannotDeleteActiveProfile(key)
+    named_path: Path = _named_layout_path(layout_path)
     layouts = files.read_named_layouts(named_path)
     layout = find_layout(key, display_set, layouts)
     if layout is None:
-        raise ValueError("Unknown layout for connected displays")
+        return NamedLayoutNotFound(key)
     remaining = [candidate for candidate in layouts if candidate is not layout]
     files.write_named_layouts(named_path, remaining)
     return layout_names(display_set, remaining)

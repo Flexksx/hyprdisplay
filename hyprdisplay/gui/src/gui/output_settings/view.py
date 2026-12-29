@@ -40,8 +40,13 @@ class OutputSettingsView(Gtk.Box):
             f"{mode['refresh_rate']['hertz']:g} Hz"
             for mode in display["available_modes"]
         ]
-        self.mode.set_model(Gtk.StringList.new(labels))
-        self.mode.set_selected(change.mode)
+        selected = change.mode
+        if selected is None and labels:
+            selected = len(labels)
+            labels.append("Select an advertised mode")
+        with self.mode.freeze_notify():
+            self.mode.set_model(Gtk.StringList.new(labels))
+            self.mode.set_selected(Gtk.INVALID_LIST_POSITION if selected is None else selected)
         self.enabled.set_active(change.enabled)
         self.scale.set_value(change.scale.value)
         self.rotation.set_selected(ROTATIONS.index(change.rotation))
@@ -49,11 +54,12 @@ class OutputSettingsView(Gtk.Box):
     @Gtk.Template.Callback()
     def mode_changed(self, *_: object) -> None:
         index = self.controller.model.selected
-        if index is not None and self.mode.get_selected() < len(
-            self.controller.model.drafts[index].display["available_modes"]
-        ):
-            self.controller.select_mode(index, self.mode.get_selected())
-            self.changed()
+        selected = self.mode.get_selected()
+        if index is None or selected == Gtk.INVALID_LIST_POSITION:
+            return
+        advertised = self.controller.model.drafts[index].display["available_modes"]
+        self.controller.select_mode(index, None if selected == len(advertised) else selected)
+        self.changed()
 
     @Gtk.Template.Callback()
     def enabled_changed(self, *_: object) -> None:

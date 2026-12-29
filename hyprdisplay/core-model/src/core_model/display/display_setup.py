@@ -1,14 +1,9 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import override
 
-from core_model.display.display import (
-    Display,
-    DisplayKey,
-    DisplaySet,
-    UnsupportedDisplayMode,
-)
-from core_model.display.display_settings import DisplaySettings
+from core_model.display.display import Display, DisplayKey, DisplaySet
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,8 +14,8 @@ class DisplayNotFound:
 type DisplayLookup = Display | DisplayNotFound
 
 
-@dataclass(frozen=True, slots=True, init=False)
-class DisplaySetup:
+@dataclass(frozen=True, slots=True, init=False, eq=False)
+class DisplaySetup(Mapping[DisplayKey, Display]):
     _by_key: Mapping[DisplayKey, Display]
 
     def __init__(self, displays: Iterable[Display]) -> None:
@@ -35,33 +30,22 @@ class DisplaySetup:
             by_key[display.key] = display
         object.__setattr__(self, "_by_key", MappingProxyType(by_key))
 
-    @property
-    def displays(self) -> tuple[Display, ...]:
-        return tuple(self._by_key.values())
+    @override
+    def __getitem__(self, key: DisplayKey) -> Display:
+        return self._by_key[key]
+
+    @override
+    def __iter__(self) -> Iterator[DisplayKey]:
+        return iter(self._by_key)
+
+    @override
+    def __len__(self) -> int:
+        return len(self._by_key)
 
     @property
     def display_set(self) -> DisplaySet:
-        return DisplaySet(self._by_key)
+        return DisplaySet(frozenset(self))
 
-    def find_connector(self, connector: str) -> Display | None:
-        return next(
-            (display for display in self._by_key.values() if display.connector == connector), None
-        )
 
-    def with_settings(
-        self, settings: Mapping[DisplayKey, DisplaySettings]
-    ) -> DisplaySetup | DisplayNotFound | UnsupportedDisplayMode:
-        updated: dict[DisplayKey, Display] = {}
-        for key, display_settings in settings.items():
-            display = self[key]
-            if not isinstance(display, Display):
-                return display
-            configured = display.configure(display_settings)
-            if isinstance(configured, UnsupportedDisplayMode):
-                return configured
-            updated[key] = configured
-        return DisplaySetup(updated.get(display.key, display) for display in self.displays)
-
-    def __getitem__(self, key: DisplayKey) -> DisplayLookup:
-        display = self._by_key.get(key)
-        return DisplayNotFound(key) if display is None else display
+def find_display_by_connector(setup: DisplaySetup, connector: str) -> Display | None:
+    return next((display for display in setup.values() if display.connector == connector), None)

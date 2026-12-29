@@ -1,7 +1,9 @@
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from typing import NewType
 
-from core_model.display.display_settings import DisplayMode, DisplaySettings
+from core_model.display.display_mode import DisplayMode, DisplayModes, NoDisplayModes
+from core_model.display.display_settings import DisplaySettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,16 +17,7 @@ class DisplayKey:
             raise ValueError("Display key must not be empty")
 
 
-@dataclass(frozen=True, slots=True, init=False)
-class DisplaySet:
-    keys: frozenset[DisplayKey]
-
-    def __init__(self, keys: Iterable[DisplayKey]) -> None:
-        object.__setattr__(self, "keys", frozenset(keys))
-
-    @classmethod
-    def from_displays(cls, displays: Iterable[Display]) -> DisplaySet:
-        return cls(display.key for display in displays)
+DisplaySet = NewType("DisplaySet", frozenset[DisplayKey])
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,25 +29,29 @@ class UnsupportedDisplayMode:
 class Display:
     key: DisplayKey
     settings: DisplaySettings
-    available_modes: tuple[DisplayMode, ...] = ()
+    available_modes: DisplayModes | NoDisplayModes = field(default_factory=NoDisplayModes)
     connector: str = ""
 
-    @property
-    def preferred_mode(self) -> DisplayMode:
-        if not self.available_modes:
-            raise ValueError("Display has no available modes")
-        return max(self.available_modes, key=lambda mode: (mode.resolution, mode.refresh_rate))
 
-    def supports_mode(self, mode: DisplayMode) -> bool:
-        return mode in self.available_modes
+def display_set_from_displays(displays: Iterable[Display]) -> DisplaySet:
+    return DisplaySet(frozenset(display.key for display in displays))
 
-    def configure(self, settings: DisplaySettings) -> Display | UnsupportedDisplayMode:
-        if not self.supports_mode(settings.mode):
-            return UnsupportedDisplayMode(self.connector)
-        return replace(self, settings=settings)
 
-    def disable(self) -> Display:
-        return replace(self, settings=replace(self.settings, enabled=False))
+def supports_mode(display: Display, mode: DisplayMode) -> bool:
+    return mode in display.available_modes
 
-    def enable(self) -> Display:
-        return replace(self, settings=replace(self.settings, enabled=True))
+
+def configure_display(
+    display: Display, settings: DisplaySettings
+) -> Display | UnsupportedDisplayMode:
+    if not supports_mode(display, settings.mode):
+        return UnsupportedDisplayMode(display.connector)
+    return replace(display, settings=settings)
+
+
+def disable_display(display: Display) -> Display:
+    return replace(display, settings=replace(display.settings, enabled=False))
+
+
+def enable_display(display: Display) -> Display:
+    return replace(display, settings=replace(display.settings, enabled=True))

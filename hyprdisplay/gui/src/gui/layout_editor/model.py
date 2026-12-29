@@ -8,7 +8,7 @@ from core_model import DisplayScale, Rotation
 class DisplayChange:
     x: int
     y: int
-    mode: int
+    mode: int | None
     enabled: bool
     scale: DisplayScale
     rotation: Rotation
@@ -18,6 +18,13 @@ class DisplayChange:
 class DisplayDraft:
     display: dict[str, Any]
     change: DisplayChange
+
+    @property
+    def mode(self) -> dict[str, Any]:
+        index = self.change.mode
+        if index is None:
+            return self.display["settings"]["mode"]
+        return self.display["available_modes"][index]
 
 
 @dataclass(frozen=True)
@@ -68,12 +75,8 @@ class LayoutModel:
         drafts = []
         for display in state["displays"]:
             settings = display["settings"]
-            try:
-                mode = display["available_modes"].index(settings["mode"])
-            except ValueError as error:
-                raise ValueError(
-                    f"Current mode is not available for {display['connector']}"
-                ) from error
+            advertised = display["available_modes"]
+            mode = advertised.index(settings["mode"]) if settings["mode"] in advertised else None
             drafts.append(
                 DisplayDraft(
                     display,
@@ -129,7 +132,7 @@ class LayoutModel:
                 "enabled": draft.change.enabled,
                 "rotation": draft.change.rotation.value,
                 "scale": {"value": draft.change.scale.value},
-                "mode": draft.display["available_modes"][draft.change.mode],
+                "mode": draft.mode,
             }
             for draft in self.drafts
         ]

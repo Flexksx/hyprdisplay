@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from core_model.display import Display
-from core_model.layout import CustomLayoutKey, Layout
+from core_model.layout import CustomLayoutKey, Layout, capture_layout
 from daemon.layouts.files import read_named_layouts, write_named_layouts
 from daemon.layouts.service import ProfileSession, delete_named, save_named
 
@@ -16,10 +16,10 @@ def test_named_layout_deletion_only_affects_the_connected_monitor_set(
     record_display_changes: Callable[[tuple[Display, ...]], list[tuple[Display, ...]]],
 ) -> None:
     key = CustomLayoutKey("Desk")
-    other_desk = Layout.capture(key, (other_display,))
+    other_desk = capture_layout(key, (other_display,))
     record_display_changes((display,))
     named_path = tmp_path / "named-layouts.json"
-    write_named_layouts(named_path, [Layout.capture(key, (display,)), other_desk])
+    write_named_layouts(named_path, [capture_layout(key, (display,)), other_desk])
 
     names = delete_named(
         key,

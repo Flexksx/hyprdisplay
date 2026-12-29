@@ -8,6 +8,9 @@ from core_model.display import (
     DisplaySettings,
     UnsupportedDisplayMode,
 )
+from core_model.display import (
+    configure_display as configure_display_snapshot,
+)
 from daemon.displays import hyprland
 
 
@@ -21,7 +24,8 @@ type ConfigureDisplayOutcome = DisplayConfigured | DisplayNotFound | Unsupported
 
 def get_display(key: DisplayKey, *, hyprctl: str) -> DisplayLookup:
     setup = hyprland.read_display_setup(hyprctl)
-    return setup[key]
+    display: Display | None = setup.get(key)
+    return DisplayNotFound(key) if display is None else display
 
 
 def configure_display(
@@ -34,7 +38,7 @@ def configure_display(
     if not isinstance(display, Display):
         return display
 
-    configured = display.configure(settings)
+    configured = configure_display_snapshot(display, settings)
     if isinstance(configured, UnsupportedDisplayMode):
         return configured
 

@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from sysconfig import get_path
 from typing import IO
 
 import pytest
@@ -13,10 +14,10 @@ from pydantic import TypeAdapter
 
 from mock_hyprland.protocol import ListenerCount, Monitor
 
-ROOT = Path(__file__).resolve().parents[1]
-MOCK = ROOT / "tools/mock-hyprland/.venv/bin/mock-hyprland"
-MOCK_HYPRCTL = ROOT / "tools/mock-hyprland/.venv/bin/mock-hyprland-hyprctl"
-DAEMON = ROOT / "hyprdisplay/daemon/.venv/bin/hyprdisplay-daemon"
+SCRIPTS = Path(get_path("scripts"))
+MOCK = SCRIPTS / "mock-hyprland"
+MOCK_HYPRCTL = SCRIPTS / "mock-hyprland-hyprctl"
+DAEMON = SCRIPTS / "hyprdisplay-daemon"
 MONITORS = TypeAdapter(list[Monitor])
 
 

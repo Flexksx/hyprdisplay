@@ -14,6 +14,7 @@ class Settings(BaseSettings):
         default_factory=lambda: Path(os.environ["XDG_RUNTIME_DIR"]) / "hyprdisplay.sock"
     )
     hyprctl: str = "hyprctl"
+    gui_executable: str = "hyprdisplay-gui"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     layout_path: Path = Field(
         default_factory=lambda: (

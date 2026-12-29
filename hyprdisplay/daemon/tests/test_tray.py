@@ -50,10 +50,14 @@ def test_tray_publishes_default_before_named_profiles_and_applies_clicked_layout
 
 async def _exercise_tray(displays: DisplaySet) -> None:
     applied: list[tuple[LayoutKey, DisplaySet]] = []
+    opened: list[bool] = []
     profiles = Profiles(displays, ("Gaming", "Work"), None)
 
     def activate(key: LayoutKey, expected: DisplaySet) -> None:
         applied.append((key, expected))
+
+    def open_gui() -> None:
+        opened.append(True)
 
     watcher = await MessageBus().connect()
     registered = asyncio.Future[str]()
@@ -69,7 +73,7 @@ async def _exercise_tray(displays: DisplaySet) -> None:
 
     watcher.add_message_handler(register)
     await watcher.request_name(WATCHER)
-    tray = asyncio.create_task(publish(lambda: profiles, activate))
+    tray = asyncio.create_task(publish(lambda: profiles, activate, open_gui))
     try:
         destination = await asyncio.wait_for(registered, timeout=5)
         icon = await watcher.call(
@@ -99,12 +103,28 @@ async def _exercise_tray(displays: DisplaySet) -> None:
         assert model.message_type == MessageType.METHOD_RETURN, model.body
         children = model.body[1][2]
         assert [child.value[1]["label"].value for child in children] == [
+            "Open GUI",
             "Apply default layout",
             "Gaming",
             "Work",
         ]
 
-        for child in children[:2]:
+        open_gui_item = children[0]
+        response = await watcher.call(
+            Message(
+                destination=destination,
+                path=MENU_PATH,
+                interface="com.canonical.dbusmenu",
+                member="Event",
+                signature="isvu",
+                body=[open_gui_item.value[0], "clicked", Variant("i", 0), 0],
+            )
+        )
+        assert response is not None
+        assert response.message_type == MessageType.METHOD_RETURN, response.body
+        assert opened == [True]
+
+        for child in children[1:3]:
             response = await watcher.call(
                 Message(
                     destination=destination,

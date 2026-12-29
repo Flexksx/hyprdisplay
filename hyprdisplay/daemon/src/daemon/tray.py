@@ -3,7 +3,7 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from subprocess import CalledProcessError
+from subprocess import DEVNULL, CalledProcessError, Popen
 from typing import Annotated
 
 from dbus_fast import DBusError, Message, Variant
@@ -30,6 +30,8 @@ WATCHER = "org.kde.StatusNotifierWatcher"
 ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/Menu"
 ROOT = 0
+OPEN_GUI_ID = 1
+FIRST_LAYOUT_ITEM_ID = 2
 READ = PropertyAccess.READ
 DBUS = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
@@ -92,13 +94,15 @@ class ProfileMenu(ServiceInterface):
         self,
         read_profiles: Callable[[], Profiles],
         activate: Callable[[LayoutKey, DisplaySet], None],
+        open_gui: Callable[[], None],
     ) -> None:
         super().__init__("com.canonical.dbusmenu")
         self.read_profiles = read_profiles
         self.activate = activate
+        self.open_gui = open_gui
         self.profiles = EMPTY_PROFILES
         self.revision = 1
-        self.items: dict[int, LayoutKey] = {1: DefaultLayoutKey.KEY}
+        self.items: dict[int, LayoutKey] = {FIRST_LAYOUT_ITEM_ID: DefaultLayoutKey.KEY}
         self.refresh_lock = asyncio.Lock()
 
     @dbus_property(READ, name="Version")
@@ -136,9 +140,17 @@ class ProfileMenu(ServiceInterface):
             self.layout_updated(self.revision, ROOT)
             return True
 
+    def _is_menu_item(self, item: int) -> bool:
+        return item == OPEN_GUI_ID or item in self.items
+
     def properties_for(self, item: int, names: list[str]) -> dict[str, Variant]:
         if item == ROOT:
             properties = {"children-display": Variant("s", "submenu")}
+        elif item == OPEN_GUI_ID:
+            properties = {
+                "label": Variant("s", "Open GUI"),
+                "enabled": Variant("b", True),
+            }
         else:
             key = self.items[item]
             default = isinstance(key, DefaultLayoutKey)
@@ -159,13 +171,13 @@ class ProfileMenu(ServiceInterface):
     ) -> MenuLayout:
         if parent == ROOT:
             await self.refresh()
-        elif parent not in self.items:
+        elif parent != OPEN_GUI_ID and parent not in self.items:
             raise DBusError("com.canonical.dbusmenu.Error.InvalidMenuItem", "Unknown menu item")
         children: list[Variant] = []
         if parent == ROOT and depth != 0:
             children = [
                 Variant("(ia{sv}av)", (item, self.properties_for(item, names), []))
-                for item in self.items
+                for item in [OPEN_GUI_ID, *self.items]
             ]
         return self.revision, (parent, self.properties_for(parent, names), children)
 
@@ -173,8 +185,8 @@ class ProfileMenu(ServiceInterface):
     def get_group_properties(self, items: ItemIds, names: PropertyNames) -> MenuProperties:
         return [
             (item, self.properties_for(item, names))
-            for item in items or list(self.items)
-            if item == ROOT or item in self.items
+            for item in items or [OPEN_GUI_ID, *self.items]
+            if item == ROOT or self._is_menu_item(item)
         ]
 
     @dbus_method(name="GetProperty")
@@ -194,10 +206,18 @@ class ProfileMenu(ServiceInterface):
     async def about_to_show_group(self, items: ItemIds) -> MenuUpdates:
         changed = ROOT in items and await self.refresh()
         return [ROOT] if changed else [], [
-            item for item in items if item != ROOT and item not in self.items
+            item for item in items if item != ROOT and not self._is_menu_item(item)
         ]
 
     async def handle_event(self, item: int, event: str) -> bool:
+        if item == OPEN_GUI_ID:
+            if event == "clicked":
+                try:
+                    await asyncio.to_thread(self.open_gui)
+                except (OSError, ValueError, CalledProcessError, RuntimeError) as error:
+                    logging.warning("Cannot open GUI: %s", error)
+                    return False
+            return True
         key = self.items.get(item)
         if key is None:
             return item == ROOT
@@ -239,18 +259,23 @@ def run(settings: Settings, session: layouts.ProfileSession, lock: threading.RLo
                 layout_path=settings.layout_path,
             )
 
+    def open_gui() -> None:
+        Popen([settings.gui_executable], stdin=DEVNULL, start_new_session=True)
+
     try:
-        asyncio.run(publish(read_profiles, activate))
+        asyncio.run(publish(read_profiles, activate, open_gui))
     except (OSError, DBusError, InvalidAddressError, EOFError) as error:
         logging.info("Tray unavailable: %s", error)
 
 
 async def publish(
-    read_profiles: Callable[[], Profiles], activate: Callable[[LayoutKey, DisplaySet], None]
+    read_profiles: Callable[[], Profiles],
+    activate: Callable[[LayoutKey, DisplaySet], None],
+    open_gui: Callable[[], None],
 ) -> None:
     bus = await MessageBus().connect()
     bus.export(ITEM_PATH, StatusNotifierItem())
-    bus.export(MENU_PATH, ProfileMenu(read_profiles, activate))
+    bus.export(MENU_PATH, ProfileMenu(read_profiles, activate, open_gui))
     watcher_changed = asyncio.Event()
 
     def watcher_owner_changed(message: Message) -> None:

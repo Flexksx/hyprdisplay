@@ -21,7 +21,8 @@ Reconnects and daemon restarts restore Default for the connected set. Refresh re
 draft with the current daemon state.
 
 The daemon also publishes a tray menu on sessions with a StatusNotifier host. The menu lists
-**Apply default layout** first, followed by the saved profiles for the connected monitors.
+**Open GUI** first, then **Apply default layout**, followed by the saved profiles for the connected
+monitors.
 
 The GUI uses the system's GTK 4 theme and symbolic icon theme. With GTK 4.20 or later it
 also follows the desktop's light or dark preference.
